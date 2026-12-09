@@ -78,6 +78,10 @@ class _S extends ConsumerState<PlantFormPage> {
 
   void _queueLookup(String _) {
     _lookupTimer?.cancel();
+    // Una ficha anterior no puede guardarse para otra combinación de banco y variedad.
+    if (_info != null || _sources.isNotEmpty) {
+      setState(() { _info = null; _sources = []; });
+    }
     if (_seedBank.text.trim().length < 2 || _variety.text.trim().length < 2) return;
     _lookupTimer = Timer(const Duration(milliseconds: 1600), () => _lookupVariety());
   }
