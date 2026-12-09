@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -68,69 +70,75 @@ class _S extends ConsumerState<PlantFormPage> {
 
   // ───────────── Ficha del banco de semillas ─────────────
 
-  Future<String?> _askText() {
-    // El controlador se crea fuera del builder: si no, al aparecer el teclado se recrea y se pierde el texto pegado.
-    final ctl = TextEditingController();
-    return showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (ctx) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Pegá la ficha del banco', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              const Text(
-                'Copiá la descripción de la variedad desde la web del banco (o de la ficha del sobre) y pegala acá. '
-                'La IA solo ordena lo que esté escrito en ese texto: no agrega datos de su cuenta.',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(controller: ctl, maxLines: 8, maxLength: 6000, decoration: const InputDecoration(hintText: 'Pegá el texto acá')),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(ctx, ctl.text),
-                icon: const Icon(Icons.auto_awesome_rounded),
-                label: const Text('Analizar texto'),
-              ),
-            ]),
-          );
-        },
-      );
+  // Búsqueda automática: se inicia cuando banco y variedad dejan de editarse.
+  Timer? _lookupTimer;
+  bool _searching = false;
+  String _lastQuery = '';
+  List<Map<String, String>> _sources = [];
+
+  void _queueLookup(String _) {
+    _lookupTimer?.cancel();
+    // Una ficha anterior no puede guardarse para otra combinación de banco y variedad.
+    if (_info != null || _sources.isNotEmpty) {
+      setState(() { _info = null; _sources = []; });
+    }
+    if (_seedBank.text.trim().length < 2 || _variety.text.trim().length < 2) return;
+    _lookupTimer = Timer(const Duration(milliseconds: 1600), () => _lookupVariety());
   }
 
-  Future<void> _fromBankText() async {
-    final text = await _askText();
-    if (text == null || text.trim().isEmpty) return;
-    setState(() => _busy = true);
+  Future<void> _lookupVariety({bool force = false}) async {
+    if (_searching || !mounted) return;
+    final bank = _seedBank.text.trim(), variety = _variety.text.trim();
+    if (bank.length < 2 || variety.length < 2) {
+      if (force) _snack('Ingresá primero el banco y la variedad.');
+      return;
+    }
+    final query = '${bank.toLowerCase()}|${variety.toLowerCase()}';
+    if (!force && query == _lastQuery) return;
+    _lookupTimer?.cancel();
+    setState(() { _searching = true; _lastQuery = query; });
     try {
-      final r = await db.functions.invoke('extract-variety', body: {
-        'text': text,
-        'variety': _variety.text.trim(),
-        'bank': _seedBank.text.trim(),
+      final response = await db.functions.invoke('extract-variety', body: {
+        'bank': bank, 'variety': variety,
       });
-      final data = Map<String, dynamic>.from(r.data as Map);
+      if (!mounted || query != '${_seedBank.text.trim().toLowerCase()}|${_variety.text.trim().toLowerCase()}') return;
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final sources = (data['sources'] as List? ?? [])
+          .whereType<Map>()
+          .map((s) => {'title': '${s['title'] ?? 'Fuente'}', 'url': '${s['url'] ?? ''}'})
+          .where((s) => s['url']!.startsWith('https://') || s['url']!.startsWith('http://'))
+          .toList();
+      _sources = sources;
       final fields = Map<String, dynamic>.from(data['fields'] as Map? ?? {});
       final items = <_Suggestion>[];
-      for (final k in _labels.keys) {
-        final f = fields[k];
-        if (f is Map) items.add(_Suggestion(k, '${f['value']}', '${f['evidence']}'));
+      for (final key in _labels.keys) {
+        final f = fields[key];
+        if (f is Map && f['value'] != null && f['evidence'] != null) {
+          items.add(_Suggestion(key, '${f['value']}', '${f['evidence']}'));
+        }
       }
-      final dropped = List<String>.from(data['dropped'] as List? ?? []);
-      if (!mounted) return;
-      if (items.isEmpty) {
-        _snack('No se encontraron datos que se puedan respaldar con el texto. Probá pegando más contenido de la ficha.');
+      if (data['matched'] != true || items.isEmpty) {
+        _snack('No encontramos una ficha verificable para esa combinación. Podés completar los campos manualmente.');
       } else {
-        await _review(items, dropped);
+        await _review(items, const []);
       }
     } on FunctionException catch (e) {
       final d = e.details;
-      _snack(d is Map && d['error'] != null ? '${d['error']}' : 'No se pudo analizar el texto ahora. Reintentá más tarde.');
+      _snack(d is Map && d['error'] != null ? '${d['error']}' : 'La búsqueda web no está disponible todavía.');
     } catch (_) {
-      _snack('No se pudo analizar el texto. ¿Hay conexión a internet?');
+      _snack('No se pudo completar la búsqueda. Comprobá la conexión y la función de Supabase.');
+    } finally {
+      if (mounted) setState(() => _searching = false);
     }
-    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  void dispose() {
+    _lookupTimer?.cancel();
+    for (final ctl in [_name, _species, _variety, _seedBank, _desc, _place]) {
+      ctl.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _review(List<_Suggestion> items, List<String> dropped) async {
@@ -158,6 +166,22 @@ class _S extends ConsumerState<PlantFormPage> {
                 ),
                 const SizedBox(height: 4),
                 Text('Texto de origen: «${s.evidence}»', style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic)),
+              ],
+              if (_sources.isNotEmpty) ...[
+                const Divider(height: 20),
+                const Text('Fuentes encontradas (abrí y comprobá antes de confirmar):',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                for (final source in _sources)
+                  TextButton.icon(
+                    icon: const Icon(Icons.open_in_new, size: 15),
+                    label: Text(source['title'] ?? 'Fuente web'),
+                    onPressed: () async {
+                      final link = Uri.tryParse(source['url'] ?? '');
+                      if (link != null && (link.scheme == 'http' || link.scheme == 'https')) {
+                        await launchUrl(link, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                  ),
               ],
               if (dropped.isNotEmpty) ...[
                 const Divider(height: 20),
@@ -191,7 +215,9 @@ class _S extends ConsumerState<PlantFormPage> {
       _info = {
         'fields': fields,
         'evidence': evidence,
-        'source': 'Texto pegado por el usuario',
+        'source': 'Búsqueda web con Google Search',
+        'sources': _sources,
+        'searched_at': DateTime.now().toUtc().toIso8601String(),
         'confirmed_at': DateTime.now().toUtc().toIso8601String(),
       };
     });
@@ -281,19 +307,19 @@ class _S extends ConsumerState<PlantFormPage> {
           const SizedBox(height: 20),
           const Text('Semilla y variedad', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 10),
-          TextFormField(controller: _variety, decoration: const InputDecoration(labelText: 'Variedad (ej. Mandarino XXL)')),
+          TextFormField(controller: _variety, onChanged: _queueLookup, decoration: const InputDecoration(labelText: 'Variedad (ej. Mandarino XXL)')),
           const SizedBox(height: 12),
-          TextFormField(controller: _seedBank, decoration: const InputDecoration(labelText: 'Banco de semillas')),
+          TextFormField(controller: _seedBank, onChanged: _queueLookup, decoration: const InputDecoration(labelText: 'Banco de semillas')),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: _busy ? null : _fromBankText,
+            onPressed: _busy || _searching ? null : () => _lookupVariety(force: true),
             icon: const Icon(Icons.auto_awesome_rounded),
-            label: const Text('Completar con la ficha del banco'),
+            label: Text(_searching ? 'Buscando fuentes...' : 'Buscar características automáticamente'),
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           ),
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('Pegás el texto de la web del banco y la IA lo ordena. Solo usa lo que está escrito ahí.', style: TextStyle(fontSize: 12)),
+            child: Text('Completá banco y variedad. Buscamos fuentes online y te mostramos una ficha editable antes de guardarla.', style: TextStyle(fontSize: 12)),
           ),
           if (_info != null) ...[const SizedBox(height: 10), _infoCard()],
           const SizedBox(height: 12),
