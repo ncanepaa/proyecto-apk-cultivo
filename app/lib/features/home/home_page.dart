@@ -30,7 +30,7 @@ class HomePage extends ConsumerWidget {
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$greet, $name', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-              Text(date ?? '', style: TextStyle(color: Theme.of(context).hintColor)),
+              Text(date, style: TextStyle(color: Theme.of(context).hintColor)),
             ])),
             IconButton(onPressed: () => context.push('/notifications'), icon: const Icon(Icons.notifications_none_rounded)),
             IconButton(onPressed: () => _settings(context, ref), icon: const Icon(Icons.tune_rounded)),
