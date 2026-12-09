@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
@@ -108,7 +109,15 @@ class _S extends ConsumerState<PlantFormPage> {
         'bank': bank, 'variety': variety,
       });
       if (!mounted || query != '${_seedBank.text.trim().toLowerCase()}|${_variety.text.trim().toLowerCase()}') return;
-      final data = Map<String, dynamic>.from(response.data as Map);
+      // Dependiendo del content-type/runtime, invoke puede devolver JSON
+      // decodificado o una cadena JSON. Ambos casos deben aceptarse.
+      final dynamic payload = response.data is String
+          ? jsonDecode(response.data as String)
+          : response.data;
+      if (payload is! Map) {
+        throw const FormatException('La función devolvió una respuesta que no es un objeto JSON.');
+      }
+      final data = Map<String, dynamic>.from(payload);
       final sources = (data['sources'] as List? ?? [])
           .whereType<Map>()
           .map((s) => {'title': '${s['title'] ?? 'Fuente'}', 'url': '${s['url'] ?? ''}'})
@@ -151,11 +160,38 @@ class _S extends ConsumerState<PlantFormPage> {
         });
         _snack('Ficha encontrada: se completaron ${verified.length} características verificadas.');
       }
-    } on FunctionException catch (e) {
+    } on FunctionException catch (e, stack) {
+      debugPrint('extract-variety (Supabase): ${e.toString()}');
+      debugPrintStack(stackTrace: stack);
       final d = e.details;
-      _snack(d is Map && d['error'] != null ? '${d['error']}' : 'La búsqueda web no está disponible todavía.');
-    } catch (_) {
-      _snack('No se pudo completar la búsqueda. Comprobá la conexión y la función de Supabase.');
+      String detail = '';
+      if (d is Map) {
+        detail = '${d['error'] ?? d['message'] ?? ''}';
+      } else if (d is String) {
+        // No mostrar respuestas HTML ni tokens; solo los mensajes JSON.
+        try {
+          final parsed = jsonDecode(d);
+          if (parsed is Map) detail = '${parsed['error'] ?? parsed['message'] ?? ''}';
+        } catch (_) {}
+      }
+      final status = e.status ?? 0;
+      final message = detail.isNotEmpty
+          ? detail
+          : status == 401 || status == 403
+              ? 'Acceso rechazado por Supabase ($status). Revisar sesión y verificación JWT de Edge Functions.'
+              : status == 404
+                  ? 'La función extract-variety no está publicada en este proyecto (404).'
+                  : status == 429
+                      ? 'La búsqueda alcanzó el límite de solicitudes (429).'
+                      : 'La función no respondió correctamente (HTTP $status: ${e.reasonPhrase}).';
+      _snack(message);
+    } catch (e, stack) {
+      debugPrint('extract-variety (Flutter): $e');
+      debugPrintStack(stackTrace: stack);
+      final cause = e is FormatException
+          ? 'La respuesta de Supabase no tiene el formato esperado: ${e.message}'
+          : 'Error de conexión o lectura: ${e.runtimeType}. Revisá los registros de Supabase.';
+      _snack(cause);
     } finally {
       if (mounted) setState(() => _searching = false);
     }
