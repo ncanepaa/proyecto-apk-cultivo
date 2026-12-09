@@ -41,7 +41,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
-      - run: ./scripts/bootstrap_android.sh
+      - run: bash ./scripts/bootstrap_android.sh
       - name: Firebase (opcional, para push)
         run: |
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" ]; then echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 -d > app/android/app/google-services.json; fi
