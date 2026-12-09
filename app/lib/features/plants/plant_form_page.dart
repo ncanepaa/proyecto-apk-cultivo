@@ -174,7 +174,7 @@ class _S extends ConsumerState<PlantFormPage> {
           if (parsed is Map) detail = '${parsed['error'] ?? parsed['message'] ?? ''}';
         } catch (_) {}
       }
-      final status = e.status ?? 0;
+      final status = e.status;
       final message = detail.isNotEmpty
           ? detail
           : status == 401 || status == 403
