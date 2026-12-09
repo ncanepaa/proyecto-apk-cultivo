@@ -79,6 +79,7 @@ class _S extends ConsumerState<PlantFormPage> {
   void _queueLookup(String _) {
     _lookupTimer?.cancel();
     // Una ficha anterior no puede guardarse para otra combinación de banco y variedad.
+    _lastQuery = '';
     if (_info != null || _sources.isNotEmpty) {
       setState(() { _info = null; _sources = []; });
     }
@@ -87,7 +88,12 @@ class _S extends ConsumerState<PlantFormPage> {
   }
 
   Future<void> _lookupVariety({bool force = false}) async {
-    if (_searching || !mounted) return;
+    if (!mounted) return;
+    if (_searching) {
+      _lookupTimer?.cancel();
+      _lookupTimer = Timer(const Duration(milliseconds: 1000), () => _lookupVariety(force: true));
+      return;
+    }
     final bank = _seedBank.text.trim(), variety = _variety.text.trim();
     if (bank.length < 2 || variety.length < 2) {
       if (force) _snack('Ingresá primero el banco y la variedad.');
@@ -120,7 +126,30 @@ class _S extends ConsumerState<PlantFormPage> {
       if (data['matched'] != true || items.isEmpty) {
         _snack('No encontramos una ficha verificable para esa combinación. Podés completar los campos manualmente.');
       } else {
-        await _review(items, const []);
+        // Completar automáticamente TODOS los campos verificados.
+        // El usuario no debe copiar texto ni abrir una ventana para aceptar la ficha.
+        final verified = <String, dynamic>{};
+        final evidence = <String, String>{};
+        for (final suggestion in items) {
+          final text = suggestion.ctl.text.trim();
+          final value = _numericKeys.contains(suggestion.key) ? int.tryParse(text) : text;
+          if (value == null || text.isEmpty) continue;
+          verified[suggestion.key] = value;
+          evidence[suggestion.key] = suggestion.evidence;
+          suggestion.ctl.dispose();
+        }
+        setState(() {
+          if (_name.text.trim().isEmpty) _name.text = variety;
+          if (verified['species'] != null) _species.text = '${verified['species']}';
+          _info = {
+            'fields': verified,
+            'evidence': evidence,
+            'source': 'Búsqueda web con Google Search',
+            'sources': sources,
+            'searched_at': data['searched_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          };
+        });
+        _snack('Ficha encontrada: se completaron ${verified.length} características verificadas.');
       }
     } on FunctionException catch (e) {
       final d = e.details;
@@ -150,7 +179,7 @@ class _S extends ConsumerState<PlantFormPage> {
           content: SizedBox(
             width: double.maxFinite,
             child: ListView(shrinkWrap: true, children: [
-              const Text('Estos datos figuran en el texto que pegaste. Editá o descartá lo que quieras: nada se guarda hasta que confirmes.',
+              const Text('Datos encontrados automáticamente en fuentes web. Podés corregir o descartar cada dato antes de guardar la planta.',
                   style: TextStyle(fontSize: 12)),
               for (final s in items) ...[
                 const Divider(height: 20),
@@ -232,10 +261,33 @@ class _S extends ConsumerState<PlantFormPage> {
           Row(children: [
             const Icon(Icons.fact_check_rounded, size: 18),
             const SizedBox(width: 8),
-            const Expanded(child: Text('Ficha de la variedad (confirmada por vos)', style: TextStyle(fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('Ficha encontrada automáticamente', style: TextStyle(fontWeight: FontWeight.w700))),
+            TextButton(onPressed: () async {
+              final fields = Map<String, dynamic>.from(_info!['fields'] as Map);
+              final evidence = Map<String, dynamic>.from(_info!['evidence'] as Map);
+              await _review([
+                for (final entry in fields.entries)
+                  _Suggestion(entry.key, '${entry.value}', '${evidence[entry.key] ?? ''}')
+              ], const []);
+            }, child: const Text('Editar')),
             TextButton(onPressed: () => setState(() => _info = null), child: const Text('Quitar')),
           ]),
           for (final e in f.entries) Text('• ${_labels[e.key] ?? e.key}: ${e.value}'),
+          if (_sources.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('Fuentes:', style: TextStyle(fontWeight: FontWeight.bold)),
+            for (final source in _sources)
+              TextButton.icon(
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: Text(source['title'] ?? 'Consultar fuente'),
+                onPressed: () async {
+                  final uri = Uri.tryParse(source['url'] ?? '');
+                  if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+              ),
+          ],
         ]),
       ),
     );
@@ -319,7 +371,7 @@ class _S extends ConsumerState<PlantFormPage> {
           ),
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('Completá banco y variedad. Buscamos fuentes online y te mostramos una ficha editable antes de guardarla.', style: TextStyle(fontSize: 12)),
+            child: Text('Escribí banco y variedad: la búsqueda es interna y completa automáticamente todos los datos que pueda verificar. No hay que pegar textos ni visitar sitios externos.', style: TextStyle(fontSize: 12)),
           ),
           if (_info != null) ...[const SizedBox(height: 10), _infoCard()],
           const SizedBox(height: 12),
