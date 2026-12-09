@@ -6,7 +6,16 @@ jobs:
   database-tests:
     runs-on: ubuntu-latest
     services:
-      postgres: { image: "postgres:16", env: { POSTGRES_PASSWORD: pg }, ports: ["5432:5432"], options: >- --health-cmd pg_isready --health-interval 5s --health-retries 10 }
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pg
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Migraciones + pruebas de seguridad (RLS)
