@@ -9,6 +9,32 @@ dart run flutter_launcher_icons
 M=android/app/src/main/AndroidManifest.xml
 grep -q "ACCESS_COARSE_LOCATION" "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application#' "$M"
 sed -i 's#android:label="[^"]*"#android:label="Cultivo Control"#' "$M"
+# flutter_local_notifications requiere core library desugaring en Android.
+# El proyecto Android se genera en CI, por eso configuramos Gradle aquí.
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+gradle = Path("android/app/build.gradle.kts")
+if not gradle.is_file():
+    raise SystemExit(f"No se encontró {gradle}; revisar la plantilla de Flutter")
+
+content = gradle.read_text()
+if "isCoreLibraryDesugaringEnabled = true" not in content:
+    match = re.search(r"(?m)^(\s*)compileOptions\s*\{", content)
+    if match is None:
+        raise SystemExit("No se encontró compileOptions en build.gradle.kts")
+    indent = match.group(1) + "    "
+    content = content[:match.end()] + "\n" + indent + "isCoreLibraryDesugaringEnabled = true" + content[match.end():]
+
+dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+if dependency not in content:
+    content += "\n\ndependencies {\n    " + dependency + "\n}\n"
+
+gradle.write_text(content)
+print("Android: core library desugaring configurado")
+PY
+
 # Firebase (push): si existe google-services.json se activa el plugin
 if [ -f android/app/google-services.json ]; then
   grep -q "google-services" android/app/build.gradle* || echo "AVISO: agregá el plugin com.google.gms.google-services (ver docs/INSTALACION.md, paso 6)"
