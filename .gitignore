@@ -1,0 +1,5 @@
+app/android/app/google-services.json
+app/android/key.properties
+*.jks
+.env
+app/build/
