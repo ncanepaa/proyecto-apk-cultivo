@@ -9,6 +9,29 @@ dart run flutter_launcher_icons
 M=android/app/src/main/AndroidManifest.xml
 grep -q "ACCESS_COARSE_LOCATION" "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application#' "$M"
 sed -i 's#android:label="[^"]*"#android:label="Cultivo Control"#' "$M"
+# Registrar el callback OAuth para que Android reabra Cultivo Control tras el login.
+# Flutter genera AndroidManifest.xml en CI, por eso lo ajustamos aquí.
+python3 - <<'PY'
+from pathlib import Path
+
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+content = manifest.read_text()
+scheme = 'android:scheme="cultivocontrol"'
+if scheme not in content:
+    closing = "</activity>"
+    if closing not in content:
+        raise SystemExit("No se encontró la actividad principal en AndroidManifest.xml")
+    intent_filter = """        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="cultivocontrol" android:host="login-callback" />
+        </intent-filter>
+"""
+    content = content.replace(closing, intent_filter + "    " + closing, 1)
+    manifest.write_text(content)
+    print("Android: callback OAuth cultivocontrol://login-callback registrado")
+PY
 # flutter_local_notifications requiere core library desugaring en Android.
 # El proyecto Android se genera en CI, por eso configuramos Gradle aquí.
 python3 - <<'PY'
