@@ -68,17 +68,19 @@ create index if not exists fertilizer_catalog_brand_v6 on public.fertilizer_cata
 -- Cada usuario configura productos para sus propias plantas; una ficha puede servir en varias etapas.
 create table if not exists public.plant_fertilizer_choices (
   plant_id uuid not null references public.plants(id) on delete cascade,
-  catalog_id uuid not null references public.fertilizer_catalog(id),
+  id uuid primary key default gen_random_uuid(),
+  catalog_id uuid references public.fertilizer_catalog(id),
+  brand text not null,
+  product_name text not null,
   stage text not null check (stage in ('vegetation','preflower','flower')),
   created_at timestamptz not null default now(),
-  primary key (plant_id, catalog_id, stage)
+  unique (plant_id, brand, product_name, stage)
 );
 alter table public.plant_fertilizer_choices enable row level security;
 create policy plant_fertilizer_choices_select_v6 on public.plant_fertilizer_choices for select to authenticated
   using (public.is_member(public.plant_ws(plant_id)));
 create policy plant_fertilizer_choices_insert_v6 on public.plant_fertilizer_choices for insert to authenticated
-  with check (public.can_edit(public.plant_ws(plant_id)) and exists
-    (select 1 from public.fertilizer_catalog c where c.id = catalog_id and c.status = 'approved' and stage = any(c.stages)));
+  with check (public.can_edit(public.plant_ws(plant_id)))
 create policy plant_fertilizer_choices_delete_v6 on public.plant_fertilizer_choices for delete to authenticated
   using (public.can_edit(public.plant_ws(plant_id)));
 
