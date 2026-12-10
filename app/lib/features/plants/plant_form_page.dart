@@ -65,13 +65,14 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   List<Product> approved=[];
   final Map<String,List<String>> varietiesByBank={};
   List<String> savedBanks=[];
+  final Map<String,String> bankOrigins={};
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
     try{
       final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
       final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(1000);
-      final seedBanks=await db.from('seed_bank_catalog').select('name').eq('status','approved').limit(1000);
+      final seedBanks=await db.from('seed_bank_catalog').select('name,origin_country').eq('status','approved').limit(1000);
       if(!mounted)return;
       setState((){
         approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
@@ -80,6 +81,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
           final bankName=r['bank'] as String;
           varietiesByBank.putIfAbsent(bankName,()=>[]).add(r['variety'] as String);
         }
+        bankOrigins.clear();
+        for(final r in seedBanks){bankOrigins[r['name'] as String]='${r['origin_country'] ?? 'Otro país'}';}
         savedBanks=[...seedBanks.map((r)=>r['name'] as String),...g.map((r)=>r['bank'] as String)].toSet().toList()..sort();
       });
     }catch(_){ /* Migración pendiente: mostrar catálogo local. */ }
@@ -98,7 +101,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
         for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
-          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
+          child:ActionChip(label:Text(bankField && bankOrigins.containsKey(item) ? '$item · ${bankOrigins[item]}' : item),onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
       ])),
     ]);
   }
