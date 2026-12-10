@@ -44,3 +44,45 @@ create index if not exists plant_notes_plant_time_v9
 -- No almacena nada público de los cultivos finalizados.
 -- El esquema para informes PDF privados se añadirá cuando la generación y limpieza
 -- de fotografías funcionen transaccionalmente y tengan pruebas verificadas.
+
+-- Máximo cinco plantas en crecimiento por espacio; poscosecha liberada al corte.
+-- Serializa inserciones concurrentes sobre el mismo espacio para evitar exceder el límite.
+create or replace function public.limit_active_plants_v9()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if new.deleted_at is not null or new.archived_at is not null then return new; end if;
+  if tg_op='UPDATE' and old.archived_at is null and old.deleted_at is null
+    and old.workspace_id = new.workspace_id then return new; end if;
+  perform pg_advisory_xact_lock(hashtext(new.workspace_id::text));
+  select count(*) into n from public.plants p
+    where p.workspace_id=new.workspace_id and p.deleted_at is null
+      and p.archived_at is null and (tg_op='INSERT' or p.id<>new.id);
+  if n>=5 then
+    raise exception 'ACTIVE_PLANT_LIMIT' using errcode='23514';
+  end if;
+  return new;
+end $$;
+create trigger active_plant_limit_v9
+before insert or update of archived_at,deleted_at,workspace_id on public.plants
+for each row execute function public.limit_active_plants_v9();
+
+-- Los textos de notas registradas son inmutables; sólo se permite anulación
+-- motivada, nunca borrado ni restauración silenciosa.
+create or replace function public.protect_plant_note_v9()
+returns trigger language plpgsql set search_path=public as $$
+begin
+  if old.voided_at is not null
+    or new.id is distinct from old.id
+    or new.plant_id is distinct from old.plant_id
+    or new.body is distinct from old.body
+    or new.created_by is distinct from old.created_by
+    or new.created_at is distinct from old.created_at
+    or new.voided_at is null
+    or nullif(trim(new.void_reason),'') is null then
+      raise exception 'INVALID_NOTE_VOID' using errcode='23514';
+  end if;
+  return new;
+end $$;
+create trigger protect_plant_note_v9 before update on public.plant_notes
+for each row execute function public.protect_plant_note_v9();
