@@ -89,7 +89,11 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   List<Product> get products {
     final map=<String,Product>{for(final p in sample)p.key:p};
     for(final p in approved){map[p.key]=p;}
-    for(final p in copiedProducts){map.putIfAbsent(p.key,()=>p);}
+    for(final p in copiedProducts){
+      final existing=map[p.key];
+      map[p.key]=existing==null ? p : Product(p.brand,p.name,
+        {...existing.phases,...p.phases}.toList(),existing.catalogId ?? p.catalogId);
+    }
     return map.values.toList();
   }
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
