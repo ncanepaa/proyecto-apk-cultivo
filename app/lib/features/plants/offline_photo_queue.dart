@@ -30,6 +30,8 @@ class OfflinePhotoQueue {
     if(!await prefs.setString(_key,jsonEncode(rows)))throw StateError('No se pudo guardar la cola local.');
   }
   static Future<int> countPending()async=>(await _read()).length;
+  static Future<int> countForPlant(String plantId)async=>
+    (await _read()).where((e)=>e['plant_id']==plantId).length;
   static Future<String> enqueue({
     required Json plant,required Uint8List bytes,required double heightCm,
     Json? weatherSnapshot,
