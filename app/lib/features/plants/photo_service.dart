@@ -14,7 +14,6 @@ class PhotoResult {
   final String? error;
   PhotoResult(this.photoId,this.analyzed,this.error);
 }
-String _rid() {final r=Random.secure();return List.generate(12,(_)=>r.nextInt(16).toRadixString(16)).join();}
 
 /// Control básico de calidad *local* (no utiliza Gemini).
 /// Un sensor de orientación podrá complementarlo en la cámara nativa.
