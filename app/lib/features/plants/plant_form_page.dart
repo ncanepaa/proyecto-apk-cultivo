@@ -1,9 +1,14 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/data.dart';
 import '../weather/weather_card.dart';
+import 'photo_service.dart' show photoQualityIssue;
+import 'offline_photo_queue.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
@@ -61,6 +66,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   int step=0,phase=0,power=150,lightHours=18,sunHours=7;
   String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
   bool busy=false;
+  Uint8List? firstPhotoBytes;
+  double? firstHeight;
   final chosenBrands=<String>{},choices=<String>{};
   List<Product> approved=[];
   final copiedProducts=<Product>[];
@@ -279,11 +286,56 @@ class _Wizard extends ConsumerState<PlantFormPage> {
       ],
     ]);
   }
+  Future<void> captureFirstPhoto()async {
+    try{
+      final picked=await ImagePicker().pickImage(source:ImageSource.camera,maxWidth:3000);
+      if(picked==null)return;
+      final bytes=await FlutterImageCompress.compressWithFile(
+        picked.path,minWidth:1600,minHeight:1600,quality:85,
+        format:CompressFormat.jpeg);
+      if(bytes==null){tell('No se pudo procesar la imagen. Reintentá.');return;}
+      final issue=photoQualityIssue(bytes);
+      if(issue!=null){tell(issue);return;}
+      if(!mounted)return;
+      final ctl=TextEditingController();
+      final height=await showDialog<double>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Altura inicial de la planta'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Text('Medí desde la superficie del sustrato hasta la punta más alta.'),
+          const SizedBox(height:12),
+          TextField(controller:ctl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            decoration:const InputDecoration(labelText:'Altura en cm *',border:OutlineInputBorder())),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+          FilledButton(onPressed:(){
+            final n=double.tryParse(ctl.text.trim().replaceAll(',','.'));
+            if(n==null||n<=0||n>2000){ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(content:Text('Ingresá una altura válida en centímetros.')));return;}
+            Navigator.pop(ctx,n);
+          },child:const Text('Confirmar')),
+        ]));
+      if(height==null||!mounted)return;
+      setState((){firstPhotoBytes=bytes;firstHeight=height;});
+    }catch(e){tell('No se pudo capturar la foto: ${friendlyError(e)}');}
+  }
   Widget summary()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Revisar y crear',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
     Text('Planta: '+name.text.trim()),Text('Genética: '+variety.text.trim()),Text('Banco: '+bank.text.trim()),
     Text('Brote: '+(sprout==null?'—':DateFormat('dd/MM/yyyy').format(sprout!))),
     Text(environment=='indoor'?'Interior · '+(lampTypes[lamp]??'')+' · $power W · $lightHours h':'Exterior · $sunHours h de sol directo'),
+    const Divider(height:18),
+    const Text('Primera fotografía obligatoria',style:TextStyle(fontWeight:FontWeight.bold)),
+    const SizedBox(height:8),
+    const Text('Sacá la foto desde arriba hacia abajo, con la planta completa, centrada y bien enfocada.'),
+    const SizedBox(height:8),
+    if(firstPhotoBytes!=null)...[
+      Image.memory(firstPhotoBytes!,height:180,fit:BoxFit.contain),
+      Text('Altura registrada: ${firstHeight?.toStringAsFixed(1)} cm'),
+    ],
+    OutlinedButton.icon(onPressed:busy?null:captureFirstPhoto,
+      icon:const Icon(Icons.camera_alt),
+      label:Text(firstPhotoBytes==null?'Tomar primera fotografía':'Repetir fotografía')),
     const Divider(height:18),
     const Text('Fertilizantes',style:TextStyle(fontWeight:FontWeight.bold)),
     if(mode=='later')const Text('Configurar más adelante'),
@@ -295,6 +347,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   ]);
   Future<void> save()async{
     if(busy)return;
+    if(firstPhotoBytes==null || firstHeight==null){tell('La primera fotografía y altura son obligatorias.');return;}
     setState(()=>busy=true);
     try{
       final ws=ref.read(currentWorkspaceProvider).valueOrNull;
@@ -311,6 +364,17 @@ class _Wizard extends ConsumerState<PlantFormPage> {
           :{'direct_sun_hours':sunHours},
         'variety_info':null,
       }).select('id').single();
+      // El registro local es la primera garantía de persistencia de la foto.
+      // No dejamos una planta activa sin su primera imagen en la cola segura.
+      try{
+        await OfflinePhotoQueue.enqueue(plant:{...row,'workspace_id':ws['id']},
+          bytes:firstPhotoBytes!,heightCm:firstHeight!);
+        await OfflinePhotoQueue.syncPending();
+      }catch(e){
+        await db.from('plants').update({'deleted_at':DateTime.now().toUtc().toIso8601String()})
+          .eq('id',row['id']);
+        rethrow;
+      }
       if(mode!='later'&&choices.isNotEmpty){
         final items=<Map<String,dynamic>>[];
         for(final choice in choices){
