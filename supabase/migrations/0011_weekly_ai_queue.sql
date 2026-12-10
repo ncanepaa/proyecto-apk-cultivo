@@ -9,6 +9,7 @@ create table if not exists public.photo_analysis_jobs (
   attempts integer not null default 0 check (attempts between 0 and 100),
   enqueued_at timestamptz not null default now(),
   claimed_at timestamptz,
+  next_attempt_at timestamptz not null default now(),
   finished_at timestamptz,
   last_error text
 );
@@ -47,7 +48,7 @@ begin
   join public.plants pl on pl.id=p.plant_id and pl.deleted_at is null
   where (j.status='queued' or
     (j.status='processing' and j.claimed_at<now()-interval '30 minutes'))
-    and j.attempts < 100
+    and j.attempts < 100 and j.next_attempt_at<=now()
   order by j.enqueued_at desc
   for update of j skip locked limit 1;
   if picked is null then return; end if;
