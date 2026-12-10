@@ -24,6 +24,7 @@ class _S extends ConsumerState<CalendarPage> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selected = DateTime.now();
   bool _agenda = false;
+  String? _plantFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -31,16 +32,29 @@ class _S extends ConsumerState<CalendarPage> {
     final to = DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7));
     final events = ref.watch(_rangeProvider((from, to)));
     final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
+    final plants=ref.watch(plantsProvider).valueOrNull ?? <Json>[];
     return Scaffold(
       appBar: AppBar(title: const Text('Calendario'), actions: [
         SegmentedButton<bool>(showSelectedIcon: false, segments: const [ButtonSegment(value: false, label: Text('Mes')), ButtonSegment(value: true, label: Text('Agenda'))], selected: {_agenda}, onSelectionChanged: (s) => setState(() => _agenda = s.first)),
         const SizedBox(width: 12),
       ]),
-      body: events.when(
+      body: Column(children:[
+        Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
+          child:DropdownButtonFormField<String>(
+            value:_plantFilter??'all',isExpanded:true,
+            decoration:const InputDecoration(labelText:'Mostrar actividades de',border:OutlineInputBorder()),
+            items:[const DropdownMenuItem(value:'all',child:Text('Todas mis plantas')),
+              for(final p in plants) DropdownMenuItem(value:p['id'] as String,child:Text(p['name'] as String))],
+            onChanged:(v)=>setState(()=>_plantFilter=v=='all'?null:v),
+          )),
+        Expanded(child:events.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
-        data: (list) => _agenda ? _agendaView(list, canEdit(ws)) : _monthView(list, canEdit(ws)),
-      ),
+        data: (list) {
+          final filtered=_plantFilter==null?list:list.where((e)=>e['plant_id']==_plantFilter).toList();
+          return _agenda?_agendaView(filtered,canEdit(ws)):_monthView(filtered,canEdit(ws));
+        },
+      ))]),
     );
   }
 
