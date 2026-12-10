@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/data.dart';
+import '../plants/offline_photo_queue.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
@@ -9,10 +10,51 @@ class ProfilePage extends ConsumerStatefulWidget {
   ConsumerState<ProfilePage> createState()=>_ProfileState();
 }
 class _ProfileState extends ConsumerState<ProfilePage> {
+  late final Future<List<Json>> prefs;
   bool saving=false;
-  TimeOfDay? time;
+  TimeOfDay? time,quietStart,quietEnd;
   bool? followup;
-  String? error;
+  int? followupMinutes;
+  @override
+  void initState(){
+    super.initState();
+    final uid=db.auth.currentUser?.id;
+    prefs=uid==null?Future.value(<Json>[]):db.from('notification_preferences')
+      .select('daily_time,followup_enabled,followup_minutes,quiet_start,quiet_end')
+      .eq('user_id',uid).then((rows)=>List<Json>.from(rows));
+  }
+  TimeOfDay parse(String? value,TimeOfDay fallback){
+    final m=value?.split(':');
+    if(m==null||m.length<2)return fallback;
+    return TimeOfDay(hour:int.tryParse(m[0])??fallback.hour,
+      minute:int.tryParse(m[1])??fallback.minute);
+  }
+  String sqlTime(TimeOfDay t)=>
+    '${t.hour.toString().padLeft(2,'0')}:${t.minute.toString().padLeft(2,'0')}';
+  Future<void> _logout()async {
+    final pending=await OfflinePhotoQueue.countPending();
+    if(!mounted)return;
+    final answer=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(pending>0?'Hay $pending registros locales pendientes':'¿Cerrar sesión?'),
+      content:Text(pending>0
+        ?'Estos registros todavía no están respaldados en Supabase. Si cambiás de teléfono o desinstalás la app podrías perderlos.'
+        :'¿Querés cerrar tu sesión de Google?'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,'cancel'),child:const Text('Cancelar')),
+        if(pending>0)TextButton(onPressed:()=>Navigator.pop(ctx,'sync'),
+          child:const Text('Sincronizar ahora')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,'logout'),
+          child:Text(pending>0?'Cerrar igualmente':'Cerrar sesión')),
+      ]));
+    if(answer=='sync'){
+      final left=await OfflinePhotoQueue.syncPending();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text(left==0?'Todos los registros están respaldados.':
+          'Quedan $left registros pendientes. Volvé a intentar cuando tengas internet.')));
+    }else if(answer=='logout'){
+      await db.auth.signOut();
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final user=db.auth.currentUser;
@@ -24,55 +66,81 @@ class _ProfileState extends ConsumerState<ProfilePage> {
         const Divider(),
         ListTile(leading:const Icon(Icons.place_outlined),title:const Text('Ubicación y clima'),
           onTap:()=>context.push('/location')),
-        ListTile(leading:const Icon(Icons.notifications),title:const Text('Centro de notificaciones'),
+        ListTile(leading:const Icon(Icons.notifications_outlined),
+          title:const Text('Centro de notificaciones'),
           onTap:()=>context.push('/notifications')),
-        const SizedBox(height:8),
-        const Text('Horario de actividades',style:TextStyle(fontWeight:FontWeight.bold)),
-        const SizedBox(height:6),
-        FutureBuilder<List<Map<String,dynamic>>>(
-          future:db.from('notification_preferences')
-            .select('daily_time,followup_enabled').eq('user_id',user!.id),
-          builder:(ctx,snapshot){
-            if(!snapshot.hasData)return const LinearProgressIndicator();
-            final data=snapshot.data!.isEmpty?<String,dynamic>{}:snapshot.data!.first;
-            final hour=(data['daily_time']?.toString()??'20:00').split(':');
-            final effective=time??TimeOfDay(hour:int.tryParse(hour[0])??20,minute:hour.length>1?int.tryParse(hour[1])??0:0);
-            final enabled=followup??(data['followup_enabled'] as bool? ?? true);
-            return Column(children:[
-              ListTile(title:const Text('Primer recordatorio'),subtitle:Text(effective.format(context)),
-                trailing:const Icon(Icons.schedule),onTap:()async{
-                  final t=await showTimePicker(context:context,initialTime:effective);
-                  if(t!=null)setState(()=>time=t);
-                }),
-              SwitchListTile(title:const Text('Segundo recordatorio'),
-                value:enabled,onChanged:(v)=>setState(()=>followup=v)),
-              FilledButton(onPressed:saving?null:()async{
-                setState(()=>saving=true);
-                try{
-                  final hh=effective.hour.toString().padLeft(2,'0');
-                  final mm=effective.minute.toString().padLeft(2,'0');
-                  await db.from('notification_preferences').upsert({
-                    'user_id':user.id,'daily_time':'$hh:$mm','followup_enabled':enabled,
-                  },onConflict:'user_id');
-                  if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Preferencias guardadas.')));
-                }catch(_){
-                  if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudieron guardar las preferencias.')));
-                }finally{if(mounted)setState(()=>saving=false);}
-              },child:Text(saving?'Guardando...':'Guardar preferencias')),
-            ]);
+        ListTile(leading:const Icon(Icons.cloud_upload_outlined),
+          title:const Text('Sincronizar registros'),
+          onTap:()async{
+            final n=await OfflinePhotoQueue.syncPending();
+            if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content:Text(n==0?'Todo sincronizado':'Quedan $n registros pendientes.')));
           }),
-        const Divider(height:36),
-        const ListTile(leading:Icon(Icons.lock_outline),
-          title:Text('Bloqueo biométrico opcional'),
-          subtitle:Text('Pendiente de integración con seguridad nativa del dispositivo.')),
-        ListTile(leading:const Icon(Icons.logout),title:const Text('Cerrar sesión'),onTap:()async{
-          final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-            title:const Text('¿Cerrar sesión?'),
-            content:const Text('Antes de salir, verificá que no tengas fotografías o actividades pendientes de sincronizar.'),
-            actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancelar')),
-              FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Cerrar sesión'))]));
-          if(ok==true)await db.auth.signOut();
+        const SizedBox(height:14),
+        Text('Horarios generales',style:Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height:8),
+        FutureBuilder<List<Json>>(future:prefs,builder:(ctx,snapshot){
+          if(!snapshot.hasData)return const LinearProgressIndicator();
+          final d=snapshot.data!.isEmpty?<String,dynamic>{}:snapshot.data!.first;
+          final at=time??parse(d['daily_time']?.toString(),const TimeOfDay(hour:20,minute:0));
+          final qStart=quietStart??parse(d['quiet_start']?.toString(),const TimeOfDay(hour:23,minute:0));
+          final qEnd=quietEnd??parse(d['quiet_end']?.toString(),const TimeOfDay(hour:8,minute:0));
+          final enabled=followup??(d['followup_enabled'] as bool? ?? true);
+          final delay=followupMinutes??(d['followup_minutes'] as int? ??60);
+          return Column(children:[
+            ListTile(title:const Text('Primer aviso'),
+              subtitle:Text(at.format(context)),trailing:const Icon(Icons.schedule),
+              onTap:()async{
+                final v=await showTimePicker(context:context,initialTime:at);
+                if(v!=null)setState(()=>time=v);
+              }),
+            SwitchListTile(title:const Text('Segundo aviso si queda pendiente'),
+              value:enabled,onChanged:(v)=>setState(()=>followup=v)),
+            if(enabled)ListTile(title:const Text('Intervalo hasta el segundo aviso'),
+              subtitle:Text('$delay minutos'),
+              trailing:DropdownButton<int>(
+                value:delay,
+                items:[30,60,120,240].map((v)=>DropdownMenuItem(
+                  value:v,child:Text('$v min'))).toList(),
+                onChanged:(v)=>setState(()=>followupMinutes=v)),
+            ),
+            const Divider(),
+            const ListTile(title:Text('Horario de descanso'),
+              subtitle:Text('Los avisos ordinarios se posponen. Las alertas meteorológicas importantes pueden notificarse.')),
+            ListTile(title:const Text('Comienza'),subtitle:Text(qStart.format(context)),
+              onTap:()async{
+                final v=await showTimePicker(context:context,initialTime:qStart);
+                if(v!=null)setState(()=>quietStart=v);
+              }),
+            ListTile(title:const Text('Termina'),subtitle:Text(qEnd.format(context)),
+              onTap:()async{
+                final v=await showTimePicker(context:context,initialTime:qEnd);
+                if(v!=null)setState(()=>quietEnd=v);
+              }),
+            FilledButton(onPressed:saving?null:()async{
+              if(user==null)return;
+              setState(()=>saving=true);
+              try{
+                await db.from('notification_preferences').upsert({
+                  'user_id':user.id,'daily_time':sqlTime(at),
+                  'followup_enabled':enabled,'followup_minutes':delay,
+                  'quiet_start':sqlTime(qStart),'quiet_end':sqlTime(qEnd),
+                },onConflict:'user_id');
+                if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text('Preferencias guardadas.')));
+              }catch(_){
+                if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text('No se pudieron guardar las preferencias.')));
+              }finally{if(mounted)setState(()=>saving=false);}
+            },child:Text(saving?'Guardando...':'Guardar preferencias')),
+          ]);
         }),
+        const Divider(height:32),
+        const ListTile(leading:Icon(Icons.fingerprint),
+          title:Text('Bloqueo biométrico opcional'),
+          subtitle:Text('Integración nativa pendiente de validación Android/iOS.')),
+        ListTile(leading:const Icon(Icons.logout),title:const Text('Cerrar sesión'),
+          onTap:_logout),
       ]));
   }
 }
