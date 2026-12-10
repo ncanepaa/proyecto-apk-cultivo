@@ -160,3 +160,31 @@ values
   ('Green House Seed Co.','King''s Juice Auto',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved'),
   ('Green House Seed Co.','Super Lemon Haze Auto CBD',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved')
 on conflict (bank,variety) do nothing;
+
+-- Anfibio Semillas es un distribuidor; Anfibio Cultivares identifica la línea de cultivares.
+insert into public.seed_bank_catalog (name,origin_country,source_url,status)
+values
+  ('Anfibio Semillas','Argentina','https://anfibiosemillas.com/','approved'),
+  ('Anfibio Cultivares','Argentina','https://anfibiosemillas.com/product-category/bancos-semillas-cannabis/cultivares-anfibio/','approved')
+on conflict do nothing;
+
+-- Asociación puntual con evidencia de catálogo, sin inferir variedades del distribuidor.
+insert into public.genetics_catalog (bank,variety,sources,status)
+values
+  ('Pot Corn','Roadkill Skunk',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/banco/pot-corn','title','Ficha de catálogo')),'approved'),
+  ('Pot Corn','Super Lemon Skunk',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/banco/pot-corn','title','Ficha de catálogo')),'approved'),
+  ('Pot Corn','Sandia x Palito de la selva',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/banco/pot-corn','title','Ficha de catálogo')),'approved'),
+  ('Pot Corn','Sandia x Yeti',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/sandia-x-yeti','title','Ficha de catálogo')),'approved'),
+  ('Pot Corn','Wedding Cake Yeti',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/wedding-cake-yeti','title','Ficha de catálogo')),'approved'),
+  ('Heaven''s Fruit','Gaspack Auto',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/gaspack-auto','title','Ficha de catálogo')),'approved'),
+  ('Heaven''s Fruit','Little Dwarf Auto',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/little-dwarf-auto','title','Ficha de catálogo')),'approved'),
+  ('Heaven''s Fruit','Gullivert Auto',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/gullivert-auto','title','Ficha de catálogo')),'approved'),
+  ('Heaven''s Fruit','Krokodile Auto',jsonb_build_array(jsonb_build_object('url','https://mercadodesemillas.com/product/krokodile-auto','title','Ficha de catálogo')),'approved'),
+  ('La Maga','Matrona',jsonb_build_array(jsonb_build_object('url','https://lamaga.ar/shop/item/art/34','title','Ficha de catálogo')),'approved'),
+  ('La Maga','Amazona',jsonb_build_array(jsonb_build_object('url','https://lamaga.ar/shop','title','Ficha de catálogo')),'approved'),
+  ('La Maga','Onora',jsonb_build_array(jsonb_build_object('url','https://lamaga.ar/shop','title','Ficha de catálogo')),'approved'),
+  ('Anfibio Cultivares','Anfibio CBD',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product-category/produccion/media-produccion/','title','Ficha de catálogo')),'approved'),
+  ('Anfibio Cultivares','Banana Bruce Fast',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product-category/tipo/fast-version/','title','Ficha de catálogo')),'approved'),
+  ('Anfibio Cultivares','Critical Kush Auto XL',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product/critical-kush-auto-xl/','title','Ficha de catálogo')),'approved'),
+  ('Anfibio Cultivares','Dosidos Auto',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product/dosidos-auto/','title','Ficha de catálogo')),'approved')
+on conflict (bank,variety) do nothing;
