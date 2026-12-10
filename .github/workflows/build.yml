@@ -50,6 +50,32 @@ jobs:
         run: |
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" ]; then echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 -d > app/android/app/google-services.json; fi
       - run: cd app && flutter analyze --no-fatal-infos && flutter test
+      - name: Preparar NDK Android con reintentos
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="28.2.13676358"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager no está disponible en $SDKMANAGER"
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            echo "Instalando NDK $NDK_VERSION (intento $attempt/3)"
+            rm -rf "$SDK_ROOT/ndk/$NDK_VERSION" "$SDK_ROOT/.temp"
+            if yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"; then
+              if [ -f "$SDK_ROOT/ndk/$NDK_VERSION/source.properties" ]; then
+                echo "NDK $NDK_VERSION instalado correctamente"
+                break
+              fi
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::No se pudo instalar el NDK tras tres intentos"
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
       - name: APK y AAB
         run: |
           cd app
