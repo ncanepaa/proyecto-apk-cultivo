@@ -95,7 +95,23 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   Widget suggestion(String title,TextEditingController ctl,List<String> suggestions,{bool bankField=false}){
     final q=ctl.text.toLowerCase();
-    final matches=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).take(7);
+    final options=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).toList();
+    if(bankField && q.isEmpty){
+      int regionRank(String name){
+        switch(bankOrigins[name]){
+          case 'Argentina': return 0;
+          case 'Chile': return 1;
+          case 'Uruguay': return 2;
+          case 'Internacional': return 3;
+          default: return 4;
+        }
+      }
+      options.sort((a,b){
+        final diff=regionRank(a).compareTo(regionRank(b));
+        return diff!=0?diff:a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    }
+    final matches=options.take(7);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
         decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
