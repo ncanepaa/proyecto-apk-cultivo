@@ -188,3 +188,29 @@ values
   ('Anfibio Cultivares','Critical Kush Auto XL',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product/critical-kush-auto-xl/','title','Ficha de catálogo')),'approved'),
   ('Anfibio Cultivares','Dosidos Auto',jsonb_build_array(jsonb_build_object('url','https://anfibiosemillas.com/product/dosidos-auto/','title','Ficha de catálogo')),'approved')
 on conflict (bank,variety) do nothing;
+
+-- Más bancos regionales listados en Anfibio Semillas y marcas internacionales
+-- documentadas; la procedencia es orientativa y no constituye homologación legal.
+insert into public.seed_bank_catalog (name,origin_country,source_url,status)
+values
+  ('El Pampa Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Ren Hai','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Sindicato del Kush','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Rooster Club','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Hang On Genetics','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Anandamida Club','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Canndi','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Vultur Genetics','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Camalote Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Trikoma Sur','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Merkaba Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Mamua Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Bull Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Sur Genetics','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Calyx Seeds','Argentina','https://anfibiosemillas.com/product-category/tipo/','approved'),
+  ('Arahand Seeds','Internacional','https://wecannacorp.com.ar/arahand/','approved'),
+  ('The Big Roots','Internacional','https://anfibiosemillas.com/shop-banco-de-semillas-cannabis-argentina/','approved'),
+  ('00 Seeds Bank','Internacional','https://anfibiosemillas.com/shop-banco-de-semillas-cannabis-argentina/','approved'),
+  ('Big Buddha Seeds','Internacional','https://anfibiosemillas.com/shop-banco-de-semillas-cannabis-argentina/','approved'),
+  ('Sticky Finger Seeds','Internacional','https://anfibiosemillas.com/shop-banco-de-semillas-cannabis-argentina/','approved')
+on conflict do nothing;
