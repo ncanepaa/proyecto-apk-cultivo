@@ -9,6 +9,7 @@ import '../../core/data.dart';
 import '../weather/weather_card.dart';
 import 'photo_service.dart' show photoQualityIssue;
 import 'offline_photo_queue.dart';
+import 'guided_camera_page.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
@@ -288,7 +289,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   }
   Future<void> captureFirstPhoto()async {
     try{
-      final picked=await ImagePicker().pickImage(source:ImageSource.camera,maxWidth:3000);
+      final picked=await Navigator.push<XFile>(context,
+        MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
       if(picked==null)return;
       final bytes=await FlutterImageCompress.compressWithFile(
         picked.path,minWidth:1600,minHeight:1600,quality:85,
