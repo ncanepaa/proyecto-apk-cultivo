@@ -4,6 +4,15 @@ import * as anthropic from './anthropic.ts';
 import { toGeminiContents, parseJsonReply, Msg } from './gemini_convert.ts';
 
 export type { Msg };
+// Cierre de seguridad: no habilitar IA hasta verificar que el proyecto use sólo cupos gratuitos.
+export function requireFreeAi() {
+  if(Deno.env.get('AI_ENABLED')!=='true' || Deno.env.get('AI_FREE_ONLY')!=='true') {
+    throw new HttpError(503,'Análisis de IA pausado para evitar costos; la fotografía queda guardada.');
+  }
+  if((Deno.env.get('AI_PROVIDER')??'gemini').toLowerCase()!=='gemini') {
+    throw new HttpError(403,'Se permiten únicamente modelos Gemini configurados sin facturación.');
+  }
+}
 const provider = () => (Deno.env.get('AI_PROVIDER') ?? 'gemini').toLowerCase();
 export const MODEL = () => provider() === 'anthropic' ? anthropic.MODEL() : (Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash');
 
@@ -21,6 +30,7 @@ async function gemini(body: Record<string, unknown>) {
 }
 
 export async function structured(opts: { system: string; messages: Msg[]; tool: { name: string; description: string; input_schema: object }; maxTokens?: number }) {
+  requireFreeAi();
   if (provider() === 'anthropic') return anthropic.structured(opts);
   const sys = `${opts.system}\n\nRespondé ÚNICAMENTE con un objeto JSON que cumpla este esquema (sin texto adicional):\n${JSON.stringify(opts.tool.input_schema)}`;
   const r = await gemini({ systemInstruction: { parts: [{ text: sys }] }, contents: toGeminiContents(opts.messages),
@@ -30,6 +40,7 @@ export async function structured(opts: { system: string; messages: Msg[]; tool: 
 }
 
 export async function chat(opts: { system: string; messages: Msg[]; maxTokens?: number }) {
+  requireFreeAi();
   if (provider() === 'anthropic') return anthropic.chat(opts);
   const r = await gemini({ systemInstruction: { parts: [{ text: opts.system }] }, contents: toGeminiContents(opts.messages),
     generationConfig: { maxOutputTokens: opts.maxTokens ?? 1200, temperature: 0.4 } });
