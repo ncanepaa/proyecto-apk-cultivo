@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/env.dart';
+import 'core/app_lock.dart';
 import 'core/push.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
@@ -41,6 +42,7 @@ class CultivoApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: mode,
       routerConfig: router,
+      builder:(context,child)=>DeviceLockGate(child:child??const SizedBox()),
       locale: const Locale('es'),
       supportedLocales: const [Locale('es'), Locale('en')],
       localizationsDelegates: const [
