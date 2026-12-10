@@ -63,12 +63,11 @@ class OfflinePhotoQueue {
     _syncing=true;
     try{
       final rows=await _read();
-      final remaining=<Map<String,dynamic>>[];
       for(final row in rows){
         // No mezclar datos locales de cuentas distintas.
-        if(row['user_id']!=db.auth.currentUser?.id){remaining.add(row);continue;}
+        if(row['user_id']!=db.auth.currentUser?.id)continue;
         final file=File(row['local_path'] as String);
-        if(!await file.exists()){remaining.add(row);continue;}
+        if(!await file.exists())continue;
         try{
           final existing=await db.from('plant_photos').select('id')
             .eq('id',row['id']).maybeSingle();
@@ -86,15 +85,14 @@ class OfflinePhotoQueue {
           // Nunca eliminar el original si no quedó confirmado en la base.
           final verified=await db.from('plant_photos').select('id')
             .eq('id',row['id']).maybeSingle();
-          if(verified==null){remaining.add(row);continue;}
-          // Primero persistir la cola sin el item; si falla, conservamos el archivo.
-          final rest=[...remaining,...rows.skip(rows.indexOf(row)+1)];
-          await _write(rest);
+          if(verified==null)continue;
+          // Releer antes de quitar un item: no perder capturas añadidas mientras sincronizamos.
+          final latest=await _read();
+          await _write(latest.where((e)=>e['id']!=row['id']).toList());
           try{await file.delete();}catch(_){}
-        }catch(_){remaining.add(row);}
+        }catch(_){/* La foto permanece pendiente para el próximo intento. */}
       }
-      await _write(remaining);
-      return remaining.length;
+      return await countPending();
     }finally{_syncing=false;}
   }
 }
