@@ -53,9 +53,10 @@ String? photoQualityIssue(Uint8List bytes) {
 Future<PhotoResult?> addPhoto({
   required Json plant,
   required ImageSource source,
+  XFile? supplied,
   required Future<double?> Function(String path) requestHeight,
 }) async {
-  final picked=await ImagePicker().pickImage(source:source,maxWidth:3000);
+  final picked=supplied??await ImagePicker().pickImage(source:source,maxWidth:3000);
   if(picked==null)return null;
   final compressed=await FlutterImageCompress.compressWithFile(
     picked.path,minWidth:1600,minHeight:1600,quality:85,format:CompressFormat.jpeg);
