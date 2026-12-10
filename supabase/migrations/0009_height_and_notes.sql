@@ -52,8 +52,10 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
   if new.deleted_at is not null or new.archived_at is not null then return new; end if;
-  if tg_op='UPDATE' and old.archived_at is null and old.deleted_at is null
-    and old.workspace_id = new.workspace_id then return new; end if;
+  if tg_op='UPDATE' then
+    if old.archived_at is null and old.deleted_at is null
+      and old.workspace_id = new.workspace_id then return new; end if;
+  end if;
   perform pg_advisory_xact_lock(hashtext(new.workspace_id::text));
   select count(*) into n from public.plants p
     where p.workspace_id=new.workspace_id and p.deleted_at is null
