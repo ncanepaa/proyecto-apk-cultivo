@@ -40,7 +40,9 @@ async function refresh(sc: ReturnType<typeof serviceClient>, loc: any, force: bo
   const day = (t: number) => new Date((t + off) * 1000).toISOString().slice(0, 10);
   const derived = deriveWeatherAlerts({
     time: d.time.map(day), temperature_2m_min: d.temperature_2m_min, temperature_2m_max: d.temperature_2m_max,
-    wind_gusts_10m_max: d.wind_gusts_10m_max, weather_code: d.weather_code });
+    wind_gusts_10m_max: d.wind_gusts_10m_max, weather_code: d.weather_code,
+    precipitation_probability_max:d.precipitation_probability_max,
+    precipitation_sum:d.precipitation_sum,uv_index_max:d.uv_index_max });
   if (derived.length) {
     // Solo interesan si hay plantas en exterior asociadas a esta ubicación
     const { count } = await sc.from('plants').select('id', { count: 'exact', head: true })
