@@ -108,7 +108,7 @@ class CycleReportService {
     for(final photo in activePhotos){
       final path=photo['storage_path'] as String;
       final bytes=await db.storage.from('plant-photos').download(path);
-      final decoded=img.decodeImage(await bytes.readAsBytes());
+      final decoded=img.decodeImage(bytes);
       if(decoded==null)throw StateError('No se pudo recuperar una fotografía del historial.');
       final reduced=img.copyResize(decoded,width:480);
       final compact=Uint8List.fromList(img.encodeJpg(reduced,quality:62));
@@ -167,7 +167,7 @@ class CycleReportService {
   }
   static Future<void> openArchived(String path)async{
     final blob=await db.storage.from('cycle-reports').download(path);
-    final bytes=await blob.readAsBytes();
+    final bytes=blob;
     await Printing.layoutPdf(name:'Cultivo Control — Informe definitivo',
       onLayout:(format)async=>bytes);
   }
