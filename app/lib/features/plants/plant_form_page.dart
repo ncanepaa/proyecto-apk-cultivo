@@ -15,10 +15,10 @@ const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'F
 const banks=[
   // Disponibles aun cuando el catálogo remoto no termine de cargar.
   'Anfibio Cultivares','Anfibio Semillas','BSF Seeds','Calyx Seeds',
-  'Camalote Seeds','El Pampa Seeds','Green Lion Seeds','Heaven’s Fruit',
+  'Camalote Seeds','El Pampa Seeds','Green Lion Seeds',"Heaven's Fruit",
   'Kame Seeds','La Maga','Pot Corn','Riqui Genetics','Silver River Seeds',
   'Sweed Lab','Sur Genetics','Trikoma Sur','Vultur Genetics',
-  'Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion',
+  'Advanced Seeds',"Barney's Farm",'Blimburn Seeds','Dutch Passion',
   'Fast Buds','Green House Seed Co.','Humboldt Seed Organization',
   'Kannabia','Night Owl Seeds','Pyramid Seeds','Royal Queen Seeds',
   'Seedstockers','Seedsman','Sensi Seeds','Sweet Seeds',
