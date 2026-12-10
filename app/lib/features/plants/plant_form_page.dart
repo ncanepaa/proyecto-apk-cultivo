@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/data.dart';
+import '../weather/weather_card.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
