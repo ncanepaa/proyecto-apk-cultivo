@@ -12,7 +12,17 @@ import 'offline_photo_queue.dart';
 import 'guided_camera_page.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
-const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
+const banks=[
+  // Disponibles aun cuando el catálogo remoto no termine de cargar.
+  'Anfibio Cultivares','Anfibio Semillas','BSF Seeds','Calyx Seeds',
+  'Camalote Seeds','El Pampa Seeds','Green Lion Seeds',"Heaven's Fruit",
+  'Kame Seeds','La Maga','Pot Corn','Riqui Genetics','Silver River Seeds',
+  'Sweed Lab','Sur Genetics','Trikoma Sur','Vultur Genetics',
+  'Advanced Seeds',"Barney's Farm",'Blimburn Seeds','Dutch Passion',
+  'Fast Buds','Green House Seed Co.','Humboldt Seed Organization',
+  'Kannabia','Night Owl Seeds','Pyramid Seeds','Royal Queen Seeds',
+  'Seedstockers','Seedsman','Sensi Seeds','Sweet Seeds',
+];
 const brands=['Advanced Nutrients','Atami','Athena','Azteka Nutrients','BAC','Biobizz','Canna','Cannabiogen','Dutch Pro','Eco Mambo','General Hydroponics','Green House Feeding','Grotek','House & Garden','Kawsay','Mantra','Mills','Namasté Nutrientes','Pangea Nutrientes','Phitonat','Plagron','Powder Feeding','Pura Pacha','Top Crop','Treemix','Vamp'];
 const lampTypes={'led':'LED espectro completo','quantum':'LED Quantum Board','cob':'LED COB','hps':'Sodio HPS','mh':'Halogenuros metálicos','cfl':'Fluorescente / CFL','other':'Otro'};
 const wattages=[50,100,150,200,250,300,400,480,600,720,1000];
@@ -464,19 +474,23 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   Widget build(BuildContext context){
     final pages=[identity(),environmentPage(),fertilizerPage(),summary()];
     return Scaffold(appBar:AppBar(title:const Text('Nueva planta')),
-      body:ListView(padding:const EdgeInsets.all(18),children:[
+      body:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,32),children:[
         Text('Paso '+(step+1).toString()+' de 4',style:const TextStyle(fontWeight:FontWeight.bold)),
         const SizedBox(height:8),
         LinearProgressIndicator(value:(step+1)/4),
         const SizedBox(height:18),
         pages[step],
-        const SizedBox(height:24),
-        Row(children:[
+      ]),
+      // Los botones siempre deben permanecer visibles, incluso si el
+      // teclado o las sugerencias de banco ocupan la altura de la pantalla.
+      bottomNavigationBar:SafeArea(
+        minimum:const EdgeInsets.fromLTRB(18,10,18,14),
+        child:Row(children:[
           if(step>0)OutlinedButton(onPressed:busy?null:()=>setState(()=>step--),child:const Text('Atrás')),
           const Spacer(),
           if(step<3)FilledButton(onPressed:busy?null:next,child:const Text('Continuar'))
           else FilledButton(onPressed:busy?null:save,child:Text(busy?'Guardando...':'Crear planta')),
         ]),
-      ]));
+      ));
   }
 }

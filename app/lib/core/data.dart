@@ -31,9 +31,24 @@ bool canEdit(Json? ws) => ws != null && (ws['role'] == 'admin' || ws['role'] == 
 final plantsProvider = StreamProvider<List<Json>>((ref) async* {
   final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
   if (ws == null) { yield []; return; }
-  // Realtime: cualquier cambio de plantas de este espacio refresca la lista.
+  // La tabla plants es la fuente principal; no depender de una vista
+  // versionada que puede no estar publicada todavía en Supabase.
   yield* db.from('plants').stream(primaryKey: ['id']).eq('workspace_id', ws['id']).asyncMap((_) async {
-    return List<Json>.from(await db.from('plants_with_age_v2').select().eq('workspace_id', ws['id']).isFilter('deleted_at', null).order('created_at'));
+    final records = List<Json>.from(await db.from('plants')
+      .select().eq('workspace_id', ws['id'])
+      .isFilter('deleted_at', null).order('created_at'));
+    final today = DateTime.now();
+    final day = DateTime.utc(today.year, today.month, today.day);
+    return records.map((plant) {
+      final sprout = DateTime.tryParse('${plant['sprout_date'] ?? ''}');
+      final age = sprout == null ? 0 :
+        day.difference(DateTime.utc(sprout.year, sprout.month, sprout.day)).inDays;
+      return <String, dynamic>{
+        ...plant,
+        'age_days': age,
+        'week_number': (age < 0 ? 0 : age) ~/ 7 + 1,
+      };
+    }).toList();
   });
 });
 
@@ -64,5 +79,16 @@ String friendlyError(Object e) {
     'INVITE_INVALID': 'La invitación no es válida o venció.',
   };
   for (final k in map.keys) { if (m.contains(k)) return map[k]!; }
-  return 'Ocurrió un error. Reintentá en unos instantes.';
+  if (e is PostgrestException) {
+    final code = e.code == null ? '' : ' (${e.code})';
+    // Proporcionar un error diagnosticable sin mostrar URLs, claves ni tokens.
+    if (e.code == '42P01' || e.code == 'PGRST205') {
+      return 'Falta una tabla en Supabase$code. Revisá las migraciones.';
+    }
+    if (e.code == '42703') {
+      return 'Falta una columna en Supabase$code. Revisá las migraciones.';
+    }
+    return 'Error de base de datos$code: ${e.message}';
+  }
+  return 'Ocurrió un error: ${e.runtimeType}. Reintentá.';
 }
