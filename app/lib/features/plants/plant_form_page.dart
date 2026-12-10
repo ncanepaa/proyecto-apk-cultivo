@@ -63,6 +63,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   bool busy=false;
   final chosenBrands=<String>{},choices=<String>{};
   List<Product> approved=[];
+  final copiedProducts=<Product>[];
+  String? copiedFrom;
   final Map<String,List<String>> varietiesByBank={};
   List<String> savedBanks=[];
   @override
@@ -87,6 +89,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   List<Product> get products {
     final map=<String,Product>{for(final p in sample)p.key:p};
     for(final p in approved){map[p.key]=p;}
+    for(final p in copiedProducts){map.putIfAbsent(p.key,()=>p);}
     return map.values.toList();
   }
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -149,6 +152,77 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         items:[for(var h=0;h<=14;h++)DropdownMenuItem(value:h,child:Text('$h horas por día'))],
         onChanged:(v){if(v!=null)setState(()=>sunHours=v);}),
   ]);
+
+  /// Copia únicamente los productos y su etapa; nunca copia dosis ni eventos reales.
+  /// La selección continúa siendo editable antes de crear la nueva planta.
+  Future<void> copyFertilizers() async {
+    if(busy)return;
+    final ws=ref.read(currentWorkspaceProvider).valueOrNull;
+    if(ws==null || !canEdit(ws)){tell('No tenés permiso para copiar configuraciones.');return;}
+    try {
+      final sources=List<Json>.from(await db.from('plants')
+        .select('id,name').eq('workspace_id',ws['id'])
+        .isFilter('deleted_at',null).order('created_at',ascending:false).limit(100));
+      if(!mounted)return;
+      if(sources.isEmpty){tell('Todavía no hay plantas desde las que copiar.');return;}
+      final selected=await showDialog<Json>(
+        context:context,
+        builder:(ctx)=>SimpleDialog(
+          title:const Text('Copiar fertilizantes de otra planta'),
+          children:[
+            for(final p in sources)
+              SimpleDialogOption(
+                onPressed:()=>Navigator.of(ctx).pop(p),
+                child:Text(p['name'] as String? ?? 'Planta'),
+              ),
+          ],
+        ),
+      );
+      if(selected==null || !mounted)return;
+      final rows=List<Json>.from(await db.from('plant_fertilizer_choices')
+        .select('catalog_id,brand,product_name,stage')
+        .eq('plant_id',selected['id']));
+      if(!mounted)return;
+      if(rows.isEmpty){tell('Esa planta no tiene fertilizantes configurados.');return;}
+      if(choices.isNotEmpty){
+        final replace=await showDialog<bool>(
+          context:context,
+          builder:(ctx)=>AlertDialog(
+            title:const Text('¿Reemplazar la selección actual?'),
+            content:const Text('Se copiarán los productos y etapas de la otra planta. Podrás modificar la selección antes de crearla.'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Reemplazar')),
+            ],
+          ),
+        );
+        if(replace!=true || !mounted)return;
+      }
+      final nextChoices=<String>{};
+      final nextProducts=<Product>[];
+      final nextBrands=<String>{};
+      for(final r in rows){
+        final stage=r['stage'] as String?;
+        final brand=r['brand'] as String?;
+        final productName=r['product_name'] as String?;
+        if(stage==null || !stages.containsKey(stage) ||
+          brand==null || brand.isEmpty || productName==null || productName.isEmpty)continue;
+        nextProducts.add(Product(brand,productName,[stage],r['catalog_id'] as String?));
+        nextBrands.add(brand);
+        nextChoices.add('$stage|$brand|$productName');
+      }
+      if(nextChoices.isEmpty){tell('No hay productos compatibles para copiar.');return;}
+      setState((){
+        copiedProducts..clear()..addAll(nextProducts);
+        choices..clear()..addAll(nextChoices);
+        chosenBrands..clear()..addAll(nextBrands);
+        mode='mixed';
+        copiedFrom=selected['name'] as String?;
+      });
+      tell('Configuración copiada. Revisá los productos antes de crear la planta.');
+    }catch(e){tell('No se pudo copiar la configuración: '+friendlyError(e));}
+  }
+
   Widget fertilizerPage(){
     final current=stages.keys.elementAt(phase);
     final filter=productFilter.text.toLowerCase();
@@ -156,6 +230,11 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     final allBrands={...brands,...products.map((p)=>p.brand)};
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       const Text('Elegí tus fertilizantes',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),
+      OutlinedButton.icon(onPressed:busy?null:copyFertilizers,
+        icon:const Icon(Icons.content_copy),label:const Text('Copiar de otra planta')),
+      if(copiedFrom!=null)Padding(padding:const EdgeInsets.only(bottom:8),
+        child:Text('Configuración de $copiedFrom. Podés agregar o quitar productos.',style:const TextStyle(fontSize:12))),
       dropdown('Modalidad',mode,{'mixed':'Productos de distintas marcas','same':'Productos de una marca','later':'Configurar más adelante'},(v){mode=v;if(v=='same'&&chosenBrands.length>1){final first=chosenBrands.first;chosenBrands..clear()..add(first);}}),
       if(mode!='later')...[
         TextField(controller:brandFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Buscar marca',prefixIcon:Icon(Icons.search))),
