@@ -9,6 +9,7 @@ import '../../core/data.dart';
 import '../../core/theme.dart';
 import 'photo_service.dart';
 import 'plant_evolution.dart';
+import 'guided_camera_page.dart';
 
 final _plantProvider = FutureProvider.family<Json?, String>((ref, id) async =>
     await db.from('plants_with_age').select().eq('id', id).maybeSingle());
@@ -35,7 +36,11 @@ class _S extends ConsumerState<PlantDetailPage> {
   Future<void> _photo(Json plant, ImageSource src) async {
     setState(() => _busy = true);
     try {
-      final r = await addPhoto(plant: plant, source: src, requestHeight: _measureHeight);
+      final supplied=src==ImageSource.camera?await Navigator.push<XFile>(context,
+        MaterialPageRoute(builder:(_)=>const GuidedCameraPage())):null;
+      if(src==ImageSource.camera&&supplied==null){setState(()=>_busy=false);return;}
+      final r = await addPhoto(plant: plant, source: src,
+        supplied:supplied,requestHeight: _measureHeight);
       if (r?.error != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r!.error!)));
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : friendlyError(e)))); }
     _refresh();
