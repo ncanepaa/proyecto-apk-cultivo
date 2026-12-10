@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -17,7 +18,7 @@ String _rid() {final r=Random.secure();return List.generate(12,(_)=>r.nextInt(16
 
 /// Control básico de calidad *local* (no utiliza Gemini).
 /// Un sensor de orientación podrá complementarlo en la cámara nativa.
-String? photoQualityIssue(List<int> bytes) {
+String? photoQualityIssue(Uint8List bytes) {
   final photo=img.decodeImage(bytes);
   if(photo==null)return 'No pudimos abrir esta imagen. Tomá una nueva fotografía.';
   if(photo.width<900 || photo.height<900) {
@@ -61,7 +62,7 @@ Future<PhotoResult?> addPhoto({
     picked.path,minWidth:1600,minHeight:1600,quality:85,format:CompressFormat.jpeg);
   final bytes=compressed??await File(picked.path).readAsBytes();
   final issue=photoQualityIssue(bytes);
-  if(issue!=null)throw StateError(issue);
+  if(issue!=null)throw FormatException(issue);
   final height=await requestHeight(picked.path);
   if(height==null)return null;
   if(!height.isFinite || height<=0 || height>2000)throw StateError('Ingresá una altura válida en centímetros.');
