@@ -113,19 +113,33 @@ async function schedule(sc: any) {
 }
 
 async function deliver(sc: any) {
-  const sa = JSON.parse(env('FCM_SERVICE_ACCOUNT_JSON'));
-  const { data: pending } = await sc.from('notifications').select('*').is('sent_at', null).is('archived_at', null).order('created_at').limit(200);
+  const { data: pending } = await sc.from('notifications').select('*, alerts(type,severity)').is('sent_at', null).is('archived_at', null).order('created_at').limit(200);
   let sent = 0, failed = 0;
   if (!pending?.length) return { sent, failed };
+  if(!Deno.env.get('FCM_SERVICE_ACCOUNT_JSON'))return {sent,failed:pending.length};
+  const sa=JSON.parse(env('FCM_SERVICE_ACCOUNT_JSON'));
+  const userIds=[...new Set(pending.map((p:any)=>p.user_id))];
+  const [us,ps]=await Promise.all([
+    sc.from('user_settings').select('user_id,timezone').in('user_id',userIds),
+    sc.from('notification_preferences').select('user_id,quiet_start,quiet_end').in('user_id',userIds),
+  ]);
+  const tzByUser=new Map((us.data??[]).map((u:any)=>[u.user_id,u.timezone]));
+  const prefsByUser=new Map((ps.data??[]).map((p:any)=>[p.user_id,p]));
   const token = await fcmToken(sa);
   for (const n of pending) {
+    const preference=prefsByUser.get(n.user_id);
+    const time=local(tzByUser.get(n.user_id)??'UTC');
+    const alert=Array.isArray(n.alerts)?n.alerts[0]:n.alerts;
+    const urgentWeather=alert?.type==='weather'&&['high','critical'].includes(alert?.severity);
+    if(preference && inQuiet(time.minutes,mins(preference.quiet_start),mins(preference.quiet_end))
+      && !urgentWeather)continue;
     const { data: devices } = await sc.from('device_tokens').select('id, token').eq('user_id', n.user_id);
     let ok = false;
     for (const dv of devices ?? []) {
       const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ message: { token: dv.token, notification: { title: n.title, body: n.body ?? '' },
-          data: { deep_link: n.deep_link ?? '', notification_id: n.id }, android: { priority: 'HIGH', notification: { channel_id: 'cultivo_default' } },
+          data: { deep_link: n.deep_link ?? '', notification_id: n.id }, android: { priority: urgentWeather ? 'HIGH' : 'NORMAL', notification: { channel_id: 'cultivo_default' } },
           apns: { payload: { aps: { sound: 'default' } } } } }) });
       if (r.ok) ok = true;
       else { const t = await r.text(); if (t.includes('UNREGISTERED') || t.includes('INVALID_ARGUMENT')) await sc.from('device_tokens').delete().eq('id', dv.id); else console.error('FCM', r.status, t); }
