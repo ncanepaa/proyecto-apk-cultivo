@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import 'photo_service.dart';
 import 'plant_evolution.dart';
 import 'guided_camera_page.dart';
+import 'indoor_readings.dart';
 
 final _plantProvider = FutureProvider.family<Json?, String>((ref, id) async =>
     await db.from('plants_with_age').select().eq('id', id).maybeSingle());
@@ -184,6 +185,10 @@ class _S extends ConsumerState<PlantDetailPage> {
         if (photos.isEmpty) const Text('Sin fotografías todavía.') else SizedBox(height: 120, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (_, i) => _Thumb(photo: photos[i]))),
         PlantEvolution(photos:photos),
+        if(plant['environment']=='indoor')...[
+          const SizedBox(height:20),
+          IndoorReadings(plantId:widget.plantId,editable:editor&&plant['cycle_closed_at']==null),
+        ],
         const SizedBox(height:20),
         Row(children:[Expanded(child:Text('Observaciones',style:Theme.of(context).textTheme.titleMedium)),
           if(editor)TextButton.icon(onPressed:_addNote,icon:const Icon(Icons.add),label:const Text('Agregar nota'))]),
