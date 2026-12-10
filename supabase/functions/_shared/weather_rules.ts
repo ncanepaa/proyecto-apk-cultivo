@@ -7,11 +7,14 @@ export interface DailyForecast {
   temperature_2m_max: number[];
   wind_gusts_10m_max?: number[];  // km/h
   weather_code?: number[];        // códigos WMO
+  precipitation_probability_max?: number[];
+  precipitation_sum?: number[];
+  uv_index_max?: number[];
 }
 
 export type Severity = 'info' | 'low' | 'medium' | 'high' | 'critical';
 export interface DerivedAlert {
-  kind: 'frost' | 'extreme_temp' | 'heat_wave' | 'storm' | 'hail' | 'strong_wind' | 'temp_swing';
+  kind: 'frost' | 'extreme_temp' | 'heat_wave' | 'storm' | 'hail' | 'strong_wind' | 'temp_swing' | 'rain' | 'high_uv';
   severity: Severity;
   message: string;
   date: string;          // día al que refiere
@@ -24,6 +27,7 @@ export const THRESHOLDS = {
   gustMediumKmh: 60, gustHighKmh: 80,
   swingC: 10,
   horizonDays: 3,
+  rainProbabilityPct: 35, uvHigh: 8,
 };
 
 const STORM_CODES = new Set([95, 96, 99]);
@@ -37,6 +41,16 @@ export function deriveWeatherAlerts(d: DailyForecast, t = THRESHOLDS): DerivedAl
   for (let i = 0; i < n; i++) {
     const day = d.time[i], tmin = d.temperature_2m_min[i], tmax = d.temperature_2m_max[i];
     const gust = d.wind_gusts_10m_max?.[i], code = d.weather_code?.[i];
+    const prob = d.precipitation_probability_max?.[i], rain = d.precipitation_sum?.[i], uv=d.uv_index_max?.[i];
+    if(has(prob)&&prob>=t.rainProbabilityPct){
+      out.push({kind:'rain',date:day,dedupeKey:`rain:${day}`,
+        severity:has(rain)&&rain>=20?'medium':'info',
+        message:`Posibilidad de lluvia el ${day}: ${Math.round(prob)}% de probabilidad máxima diaria${has(rain)?`, ${rain.toFixed(1)} mm estimados`:''}.`});
+    }
+    if(has(uv)&&uv>=t.uvHigh){
+      out.push({kind:'high_uv',date:day,dedupeKey:`uv:${day}`,
+        severity:'medium',message:`Índice UV elevado previsto el ${day}: ${uv.toFixed(1)}.`});
+    }
 
     if (has(tmin) && tmin <= t.frostC) {
       out.push({ kind: 'frost', date: day, dedupeKey: `frost:${day}`,

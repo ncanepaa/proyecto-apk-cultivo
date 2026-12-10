@@ -121,16 +121,19 @@ select t.expect_error($$insert into alerts(workspace_id,type,title) values (curr
 
 -- Fotos: la última foto es la principal; al borrar la última vuelve la anterior
 select t.as_user('cccccccc-0000-0000-0000-000000000003');
-insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by) values
- (current_setting('t.plant')::uuid,'p/1.jpg', now() - interval '10 days','cccccccc-0000-0000-0000-000000000003'),
- (current_setting('t.plant')::uuid,'p/2.jpg', now() - interval '3 days','cccccccc-0000-0000-0000-000000000003'),
- (current_setting('t.plant')::uuid,'p/3.jpg', now() - interval '1 hour','cccccccc-0000-0000-0000-000000000003');
+insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by,height_cm) values
+ (current_setting('t.plant')::uuid,'p/1.jpg', now() - interval '10 days','cccccccc-0000-0000-0000-000000000003',5.00),
+ (current_setting('t.plant')::uuid,'p/2.jpg', now() - interval '3 days','cccccccc-0000-0000-0000-000000000003',10.00),
+ (current_setting('t.plant')::uuid,'p/3.jpg', now() - interval '1 hour','cccccccc-0000-0000-0000-000000000003',15.00);
 select t.expect_count($$select 1 from plants p join plant_photos f on f.id = p.main_photo_id where p.id = current_setting('t.plant')::uuid and f.storage_path='p/3.jpg'$$, 1, 'la última foto es la principal');
 select t.expect_count($$select 1 from plant_photos where storage_path='p/1.jpg' and age_days = 10 and week_number = 2$$, 1, 'foto guarda edad y semana de la planta');
 select t.expect_error($$update plant_photos set deleted_at = now() where storage_path='p/3.jpg'$$, 'FORBIDDEN', 'editor no elimina fotos');
 select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
 update plant_photos set deleted_at = now() where storage_path='p/3.jpg';
 select t.expect_count($$select 1 from plants p join plant_photos f on f.id = p.main_photo_id where p.id = current_setting('t.plant')::uuid and f.storage_path='p/2.jpg'$$, 1, 'al eliminar la última, vuelve la anterior');
+
+-- Las capturas nuevas deben incluir una altura positiva en centímetros.
+select t.expect_error('insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by) values (current_setting(''t.plant'')::uuid,''p/bad.jpg'',now(),''cccccccc-0000-0000-0000-000000000003'')', 'PHOTO_HEIGHT_REQUIRED', 'la foto sin altura debe rechazarse');
 
 -- Recordatorio semanal permanece pendiente hasta registrar foto
 select t.as_service();
@@ -140,7 +143,7 @@ select t.expect_count($$select 1 from weekly_photo_records where status='pending
 select t.as_user('cccccccc-0000-0000-0000-000000000003');
 select postpone_photo_task((select id from weekly_photo_records limit 1), current_date + 2);
 select t.expect_count($$select 1 from weekly_photo_records where status='postponed' and original_due_date <> current_due_date$$, 1, 'posponer conserva la fecha original');
-insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by) values (current_setting('t.plant')::uuid,'p/4.jpg', now(),'cccccccc-0000-0000-0000-000000000003');
+insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by,height_cm) values (current_setting('t.plant')::uuid,'p/4.jpg', now(),'cccccccc-0000-0000-0000-000000000003',18.50);
 select t.expect_count($$select 1 from weekly_photo_records where status='done' and photo_id is not null$$, 1, 'subir foto cumple el recordatorio');
 
 -- Vencidas: solo el servicio las marca, y se conservan en el historial

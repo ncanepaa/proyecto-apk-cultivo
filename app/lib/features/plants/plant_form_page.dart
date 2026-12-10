@@ -1,9 +1,14 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/data.dart';
 import '../weather/weather_card.dart';
+import 'photo_service.dart' show photoQualityIssue;
+import 'offline_photo_queue.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
@@ -61,8 +66,12 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   int step=0,phase=0,power=150,lightHours=18,sunHours=7;
   String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
   bool busy=false;
+  Uint8List? firstPhotoBytes;
+  double? firstHeight;
   final chosenBrands=<String>{},choices=<String>{};
   List<Product> approved=[];
+  final copiedProducts=<Product>[];
+  String? copiedFrom;
   final Map<String,List<String>> varietiesByBank={};
   List<String> savedBanks=[];
   @override
@@ -87,6 +96,11 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   List<Product> get products {
     final map=<String,Product>{for(final p in sample)p.key:p};
     for(final p in approved){map[p.key]=p;}
+    for(final p in copiedProducts){
+      final existing=map[p.key];
+      map[p.key]=existing==null ? p : Product(p.brand,p.name,
+        {...existing.phases,...p.phases}.toList(),existing.catalogId ?? p.catalogId);
+    }
     return map.values.toList();
   }
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -149,6 +163,77 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         items:[for(var h=0;h<=14;h++)DropdownMenuItem(value:h,child:Text('$h horas por día'))],
         onChanged:(v){if(v!=null)setState(()=>sunHours=v);}),
   ]);
+
+  /// Copia únicamente los productos y su etapa; nunca copia dosis ni eventos reales.
+  /// La selección continúa siendo editable antes de crear la nueva planta.
+  Future<void> copyFertilizers() async {
+    if(busy)return;
+    final ws=ref.read(currentWorkspaceProvider).valueOrNull;
+    if(ws==null || !canEdit(ws)){tell('No tenés permiso para copiar configuraciones.');return;}
+    try {
+      final sources=List<Json>.from(await db.from('plants')
+        .select('id,name').eq('workspace_id',ws['id'])
+        .isFilter('deleted_at',null).order('created_at',ascending:false).limit(100));
+      if(!mounted)return;
+      if(sources.isEmpty){tell('Todavía no hay plantas desde las que copiar.');return;}
+      final selected=await showDialog<Json>(
+        context:context,
+        builder:(ctx)=>SimpleDialog(
+          title:const Text('Copiar fertilizantes de otra planta'),
+          children:[
+            for(final p in sources)
+              SimpleDialogOption(
+                onPressed:()=>Navigator.of(ctx).pop(p),
+                child:Text(p['name'] as String? ?? 'Planta'),
+              ),
+          ],
+        ),
+      );
+      if(selected==null || !mounted)return;
+      final rows=List<Json>.from(await db.from('plant_fertilizer_choices')
+        .select('catalog_id,brand,product_name,stage')
+        .eq('plant_id',selected['id']));
+      if(!mounted)return;
+      if(rows.isEmpty){tell('Esa planta no tiene fertilizantes configurados.');return;}
+      if(choices.isNotEmpty){
+        final replace=await showDialog<bool>(
+          context:context,
+          builder:(ctx)=>AlertDialog(
+            title:const Text('¿Reemplazar la selección actual?'),
+            content:const Text('Se copiarán los productos y etapas de la otra planta. Podrás modificar la selección antes de crearla.'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Reemplazar')),
+            ],
+          ),
+        );
+        if(replace!=true || !mounted)return;
+      }
+      final nextChoices=<String>{};
+      final nextProducts=<Product>[];
+      final nextBrands=<String>{};
+      for(final r in rows){
+        final stage=r['stage'] as String?;
+        final brand=r['brand'] as String?;
+        final productName=r['product_name'] as String?;
+        if(stage==null || !stages.containsKey(stage) ||
+          brand==null || brand.isEmpty || productName==null || productName.isEmpty)continue;
+        nextProducts.add(Product(brand,productName,[stage],r['catalog_id'] as String?));
+        nextBrands.add(brand);
+        nextChoices.add('$stage|$brand|$productName');
+      }
+      if(nextChoices.isEmpty){tell('No hay productos compatibles para copiar.');return;}
+      setState((){
+        copiedProducts..clear()..addAll(nextProducts);
+        choices..clear()..addAll(nextChoices);
+        chosenBrands..clear()..addAll(nextBrands);
+        mode='mixed';
+        copiedFrom=selected['name'] as String?;
+      });
+      tell('Configuración copiada. Revisá los productos antes de crear la planta.');
+    }catch(e){tell('No se pudo copiar la configuración: '+friendlyError(e));}
+  }
+
   Widget fertilizerPage(){
     final current=stages.keys.elementAt(phase);
     final filter=productFilter.text.toLowerCase();
@@ -156,6 +241,11 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     final allBrands={...brands,...products.map((p)=>p.brand)};
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       const Text('Elegí tus fertilizantes',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),
+      OutlinedButton.icon(onPressed:busy?null:copyFertilizers,
+        icon:const Icon(Icons.content_copy),label:const Text('Copiar de otra planta')),
+      if(copiedFrom!=null)Padding(padding:const EdgeInsets.only(bottom:8),
+        child:Text('Configuración de $copiedFrom. Podés agregar o quitar productos.',style:const TextStyle(fontSize:12))),
       dropdown('Modalidad',mode,{'mixed':'Productos de distintas marcas','same':'Productos de una marca','later':'Configurar más adelante'},(v){mode=v;if(v=='same'&&chosenBrands.length>1){final first=chosenBrands.first;chosenBrands..clear()..add(first);}}),
       if(mode!='later')...[
         TextField(controller:brandFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Buscar marca',prefixIcon:Icon(Icons.search))),
@@ -196,11 +286,56 @@ class _Wizard extends ConsumerState<PlantFormPage> {
       ],
     ]);
   }
+  Future<void> captureFirstPhoto()async {
+    try{
+      final picked=await ImagePicker().pickImage(source:ImageSource.camera,maxWidth:3000);
+      if(picked==null)return;
+      final bytes=await FlutterImageCompress.compressWithFile(
+        picked.path,minWidth:1600,minHeight:1600,quality:85,
+        format:CompressFormat.jpeg);
+      if(bytes==null){tell('No se pudo procesar la imagen. Reintentá.');return;}
+      final issue=photoQualityIssue(bytes);
+      if(issue!=null){tell(issue);return;}
+      if(!mounted)return;
+      final ctl=TextEditingController();
+      final height=await showDialog<double>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Altura inicial de la planta'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Text('Medí desde la superficie del sustrato hasta la punta más alta.'),
+          const SizedBox(height:12),
+          TextField(controller:ctl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+            decoration:const InputDecoration(labelText:'Altura en cm *',border:OutlineInputBorder())),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+          FilledButton(onPressed:(){
+            final n=double.tryParse(ctl.text.trim().replaceAll(',','.'));
+            if(n==null||n<=0||n>2000){ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(content:Text('Ingresá una altura válida en centímetros.')));return;}
+            Navigator.pop(ctx,n);
+          },child:const Text('Confirmar')),
+        ]));
+      if(height==null||!mounted)return;
+      setState((){firstPhotoBytes=bytes;firstHeight=height;});
+    }catch(e){tell('No se pudo capturar la foto: ${friendlyError(e)}');}
+  }
   Widget summary()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Revisar y crear',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
     Text('Planta: '+name.text.trim()),Text('Genética: '+variety.text.trim()),Text('Banco: '+bank.text.trim()),
     Text('Brote: '+(sprout==null?'—':DateFormat('dd/MM/yyyy').format(sprout!))),
     Text(environment=='indoor'?'Interior · '+(lampTypes[lamp]??'')+' · $power W · $lightHours h':'Exterior · $sunHours h de sol directo'),
+    const Divider(height:18),
+    const Text('Primera fotografía obligatoria',style:TextStyle(fontWeight:FontWeight.bold)),
+    const SizedBox(height:8),
+    const Text('Sacá la foto desde arriba hacia abajo, con la planta completa, centrada y bien enfocada.'),
+    const SizedBox(height:8),
+    if(firstPhotoBytes!=null)...[
+      Image.memory(firstPhotoBytes!,height:180,fit:BoxFit.contain),
+      Text('Altura registrada: ${firstHeight?.toStringAsFixed(1)} cm'),
+    ],
+    OutlinedButton.icon(onPressed:busy?null:captureFirstPhoto,
+      icon:const Icon(Icons.camera_alt),
+      label:Text(firstPhotoBytes==null?'Tomar primera fotografía':'Repetir fotografía')),
     const Divider(height:18),
     const Text('Fertilizantes',style:TextStyle(fontWeight:FontWeight.bold)),
     if(mode=='later')const Text('Configurar más adelante'),
@@ -212,6 +347,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   ]);
   Future<void> save()async{
     if(busy)return;
+    if(firstPhotoBytes==null || firstHeight==null){tell('La primera fotografía y altura son obligatorias.');return;}
     setState(()=>busy=true);
     try{
       final ws=ref.read(currentWorkspaceProvider).valueOrNull;
@@ -228,6 +364,17 @@ class _Wizard extends ConsumerState<PlantFormPage> {
           :{'direct_sun_hours':sunHours},
         'variety_info':null,
       }).select('id').single();
+      // El registro local es la primera garantía de persistencia de la foto.
+      // No dejamos una planta activa sin su primera imagen en la cola segura.
+      try{
+        await OfflinePhotoQueue.enqueue(plant:{...row,'workspace_id':ws['id']},
+          bytes:firstPhotoBytes!,heightCm:firstHeight!);
+        await OfflinePhotoQueue.syncPending();
+      }catch(e){
+        await db.from('plants').update({'deleted_at':DateTime.now().toUtc().toIso8601String()})
+          .eq('id',row['id']);
+        rethrow;
+      }
       if(mode!='later'&&choices.isNotEmpty){
         final items=<Map<String,dynamic>>[];
         for(final choice in choices){

@@ -1,41 +1,92 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import '../../core/data.dart';
+import 'offline_photo_queue.dart';
 
-class PhotoResult { final String photoId; final bool analyzed; final String? error; PhotoResult(this.photoId, this.analyzed, this.error); }
+class PhotoResult {
+  final String photoId;
+  final bool analyzed;
+  final String? error;
+  PhotoResult(this.photoId,this.analyzed,this.error);
+}
 
-String _rid() { final r = Random.secure(); return List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join(); }
+/// Control básico de calidad *local* (no utiliza Gemini).
+/// Un sensor de orientación podrá complementarlo en la cámara nativa.
+String? photoQualityIssue(Uint8List bytes) {
+  final photo=img.decodeImage(bytes);
+  if(photo==null)return 'No pudimos abrir esta imagen. Tomá una nueva fotografía.';
+  if(photo.width<900 || photo.height<900) {
+    return 'La resolución es insuficiente. Acercate con una cámara de buena calidad y repetí la fotografía.';
+  }
+  var sum=0.0, sumSq=0.0, count=0;
+  var edge=0.0, edges=0;
+  final dx=max(1,photo.width~/80),dy=max(1,photo.height~/80);
+  double light(int x,int y){
+    final p=photo.getPixel(x,y);
+    return 0.2126*p.r.toDouble()+0.7152*p.g.toDouble()+0.0722*p.b.toDouble();
+  }
+  for(var y=dy;y<photo.height-dy;y+=dy){
+    for(var x=dx;x<photo.width-dx;x+=dx){
+      final l=light(x,y);
+      sum+=l;sumSq+=l*l;count++;
+      edge+=(4*l-light(x-dx,y)-light(x+dx,y)-light(x,y-dy)-light(x,y+dy)).abs();
+      edges++;
+    }
+  }
+  if(count==0)return 'No se pudo comprobar la calidad de la fotografía.';
+  final mean=sum/count;
+  final contrast=sqrt(max(0.0,sumSq/count-mean*mean));
+  if(mean<35)return 'La fotografía está muy oscura. Buscá iluminación uniforme y repetila.';
+  if(mean>235)return 'La fotografía está sobreexpuesta. Evitá la luz directa intensa y repetila.';
+  if(contrast<12 || edge/max(1,edges)<5) {
+    return 'La fotografía parece borrosa o sin detalle. Enfocá la planta y mantené firme el teléfono.';
+  }
+  return null;
+}
 
-/// Captura/elige una foto, la comprime, la sube, la registra con el clima disponible y dispara el análisis de IA.
-Future<PhotoResult?> addPhoto({required Json plant, required ImageSource source}) async {
-  final picked = await ImagePicker().pickImage(source: source, maxWidth: 3000);
-  if (picked == null) return null;
-  final bytes = await FlutterImageCompress.compressWithFile(picked.path, minWidth: 1600, minHeight: 1600, quality: 82, format: CompressFormat.jpeg)
-      ?? await File(picked.path).readAsBytes();
-  final path = '${plant['workspace_id']}/${plant['id']}/${DateTime.now().millisecondsSinceEpoch}_${_rid()}.jpg';
-  await db.storage.from('plant-photos').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+/// Captura, valida, solicita altura y sube la foto; no realiza análisis a demanda.
+Future<PhotoResult?> addPhoto({
+  required Json plant,
+  required ImageSource source,
+  required Future<double?> Function(String path) requestHeight,
+}) async {
+  final picked=await ImagePicker().pickImage(source:source,maxWidth:3000);
+  if(picked==null)return null;
+  final compressed=await FlutterImageCompress.compressWithFile(
+    picked.path,minWidth:1600,minHeight:1600,quality:85,format:CompressFormat.jpeg);
+  final bytes=compressed??await File(picked.path).readAsBytes();
+  final issue=photoQualityIssue(bytes);
+  if(issue!=null)throw FormatException(issue);
+  final height=await requestHeight(picked.path);
+  if(height==null)return null;
+  if(!height.isFinite || height<=0 || height>2000)throw StateError('Ingresá una altura válida en centímetros.');
 
-  // Condiciones meteorológicas disponibles en este momento (si la planta tiene ubicación)
+
   Json? snapshot;
-  final loc = plant['weather_location_id'];
-  if (loc != null) {
-    final w = await db.from('weather_records').select('observed_at,temperature_c,humidity_pct,precip_mm,wind_kmh,uv_index,source')
-        .eq('location_id', loc).order('observed_at', ascending: false).limit(1);
-    if (w.isNotEmpty) snapshot = {...w.first, 'note': 'Estimación del exterior; no es una medición del ambiente de la planta'};
-  }
-  final row = await db.from('plant_photos').insert({
-    'plant_id': plant['id'], 'storage_path': path, 'uploaded_by': db.auth.currentUser!.id, 'weather_snapshot': snapshot,
-  }).select('id').single();
-
   try {
-    await db.functions.invoke('analyze-photo', body: {'photo_id': row['id'], 'trigger': 'auto'});
-    return PhotoResult(row['id'], true, null);
-  } catch (e) {
-    // La foto queda guardada; el análisis puede reintentarse con «Analizar ahora».
-    return PhotoResult(row['id'], false, 'La foto se guardó, pero el análisis no pudo completarse. Podés reintentarlo con «Analizar ahora».');
-  }
+    final loc=plant['weather_location_id'];
+    if(loc!=null && plant['environment']=='outdoor') {
+      final w=await db.from('weather_records').select(
+        'observed_at,temperature_c,humidity_pct,precip_mm,wind_kmh,uv_index,source')
+        .eq('location_id',loc).order('observed_at',ascending:false).limit(1);
+      if(w.isNotEmpty)snapshot={...w.first,
+        'note':'Datos exteriores; no corresponden a mediciones del interior.'};
+    }
+  }catch(_){/* No bloquear el registro si no hay clima. */}
+  // Primero confirmar persistencia local; una falla de internet nunca borra la foto.
+  final id=await OfflinePhotoQueue.enqueue(
+    plant:plant,bytes:bytes,heightCm:height,weatherSnapshot:snapshot);
+  try{
+    await OfflinePhotoQueue.syncPending();
+    final found=await db.from('plant_photos').select('id').eq('id',id).maybeSingle();
+    if(found!=null)return PhotoResult(id,false,null);
+  }catch(_){/* Seguir con la copia local protegida. */}
+  return PhotoResult(id,false,
+    'Fotografía y altura guardadas en este dispositivo. Se sincronizarán cuando haya conexión.');
+
 }

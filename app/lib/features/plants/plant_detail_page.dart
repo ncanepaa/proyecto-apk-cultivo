@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,11 +8,15 @@ import 'package:intl/intl.dart';
 import '../../core/data.dart';
 import '../../core/theme.dart';
 import 'photo_service.dart';
+import 'plant_evolution.dart';
 
 final _plantProvider = FutureProvider.family<Json?, String>((ref, id) async =>
     await db.from('plants_with_age').select().eq('id', id).maybeSingle());
 final _photosProvider = FutureProvider.family<List<Json>, String>((ref, id) async =>
     List<Json>.from(await db.from('plant_photos').select().eq('plant_id', id).isFilter('deleted_at', null).order('taken_at', ascending: false)));
+final _notesProvider=FutureProvider.family<List<Json>,String>((ref,id) async =>
+  List<Json>.from(await db.from('plant_notes').select('id,body,created_at,voided_at')
+  .eq('plant_id',id).order('created_at',ascending:false).limit(100)));
 final _analysesProvider = FutureProvider.family<List<Json>, String>((ref, id) async =>
     List<Json>.from(await db.from('ai_analysis').select('*, ai_findings(*)').eq('plant_id', id).order('created_at', ascending: false).limit(20)));
 
@@ -25,27 +30,91 @@ class PlantDetailPage extends ConsumerStatefulWidget {
 class _S extends ConsumerState<PlantDetailPage> {
   bool _busy = false;
 
-  void _refresh() { ref.invalidate(_plantProvider(widget.plantId)); ref.invalidate(_photosProvider(widget.plantId)); ref.invalidate(_analysesProvider(widget.plantId)); }
+  void _refresh() { ref.invalidate(_plantProvider(widget.plantId)); ref.invalidate(_photosProvider(widget.plantId)); ref.invalidate(_analysesProvider(widget.plantId));ref.invalidate(_notesProvider(widget.plantId)); }
 
   Future<void> _photo(Json plant, ImageSource src) async {
     setState(() => _busy = true);
     try {
-      final r = await addPhoto(plant: plant, source: src);
+      final r = await addPhoto(plant: plant, source: src, requestHeight: _measureHeight);
       if (r?.error != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r!.error!)));
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : friendlyError(e)))); }
     _refresh();
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _analyzeNow(Json plant) async {
-    final photos = ref.read(_photosProvider(widget.plantId)).valueOrNull ?? [];
-    if (photos.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Primero cargá una fotografía.'))); return; }
-    setState(() => _busy = true);
-    try { await db.functions.invoke('analyze-photo', body: {'photo_id': photos.first['id'], 'trigger': 'manual'}); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo analizar ahora. Reintentá en unos minutos.'))); }
-    _refresh();
-    if (mounted) setState(() => _busy = false);
+  /// Medición vinculada a la fotografía recién capturada.
+  Future<double?> _measureHeight(String path) async {
+    final photos=ref.read(_photosProvider(widget.plantId)).valueOrNull ?? [];
+    final prev=photos.isEmpty?null:num.tryParse('${photos.first['height_cm']}');
+    final controller=TextEditingController();
+    bool acknowledged=false;
+    String? error;
+    final result=await showDialog<double>(
+      context:context,
+      barrierDismissible:false,
+      builder:(dialogContext)=>StatefulBuilder(builder:(dialogContext,setLocal){
+        final number=double.tryParse(controller.text.trim().replaceAll(',','.'));
+        final decreased=number!=null&&prev!=null&&number<prev;
+        return AlertDialog(
+          title:const Text('Foto cenital + altura'),
+          content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Image.file(File(path),height:180,fit:BoxFit.contain),
+            const SizedBox(height:8),
+            const Text('Confirmá que la planta se ve completa desde arriba, enfocada y con buena iluminación.'),
+            const SizedBox(height:12),
+            TextField(controller:controller,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+              decoration:const InputDecoration(labelText:'Altura actual (cm) *',
+              helperText:'Desde el sustrato hasta la punta más alta',
+              border:OutlineInputBorder()),
+              onChanged:(_)=>setLocal((){error=null;acknowledged=false;})),
+            if(decreased)...[
+              const SizedBox(height:10),
+              Text('La altura es inferior a la última medida (${prev.toStringAsFixed(1)} cm). Verificá el dato.',
+                style:const TextStyle(color:Colors.orange)),
+              CheckboxListTile(value:acknowledged,contentPadding:EdgeInsets.zero,
+                title:const Text('Confirmo que la medición es correcta'),
+                onChanged:(v)=>setLocal(()=>acknowledged=v??false)),
+            ],
+            if(error!=null)Padding(padding:const EdgeInsets.only(top:8),
+              child:Text(error!,style:const TextStyle(color:Colors.red))),
+          ])),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancelar')),
+            FilledButton(onPressed:()=>setLocal((){
+              if(number==null || number<=0 || number>2000) {
+                error='Ingresá una altura válida en centímetros.';
+              }else if(decreased&&!acknowledged){
+                error='Confirmá la disminución antes de continuar.';
+              }else{Navigator.pop(dialogContext,number);}
+            }),child:const Text('Guardar foto')),
+          ],
+        );
+      }),
+    );
+    return result;
   }
+
+  Future<void> _addNote() async {
+    final controller=TextEditingController();
+    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Nueva observación'),
+      content:TextField(controller:controller,maxLines:4,maxLength:4000,
+        decoration:const InputDecoration(hintText:'¿Qué observaste en esta planta?')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,controller.text.trim()),child:const Text('Guardar'))],
+    ));
+    if(value==null||value.isEmpty)return;
+    try{
+      await db.from('plant_notes').insert({
+        'plant_id':widget.plantId,'body':value,'created_by':db.auth.currentUser!.id,
+      });
+      _refresh();
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text(friendlyError(e))));
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +130,17 @@ class _S extends ConsumerState<PlantDetailPage> {
         if (editor) PopupMenuButton<String>(onSelected: (v) async {
           final archived = plant['archived_at'] != null;
           try {
-            if (v == 'archive') await db.from('plants').update({'archived_at': archived ? null : DateTime.now().toUtc().toIso8601String()}).eq('id', plant['id']);
+            if(v=='archive' && !archived){
+              final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('Registrar corte'),
+                content:const Text('La planta pasará a Poscosecha y liberará su espacio activo. El historial permanecerá disponible.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar corte'))]));
+              if(yes==true)await db.from('plants').update({
+                'archived_at':DateTime.now().toUtc().toIso8601String(),
+                'postharvest_stage':'manicure',
+              }).eq('id',plant['id']);
+            }
             if (v == 'delete') {
               final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: const Text('¿Eliminar planta?'), content: const Text('Se oculta de la app y un administrador puede recuperarla.'),
                 actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Eliminar'))]));
@@ -70,7 +149,8 @@ class _S extends ConsumerState<PlantDetailPage> {
             _refresh();
           } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
         }, itemBuilder: (_) => [
-          PopupMenuItem(value: 'archive', child: Text(plant['archived_at'] != null ? 'Recuperar del archivo' : 'Archivar')),
+          if(plant['archived_at']==null) const PopupMenuItem(value:'archive',
+            child:Text('Registrar corte y comenzar poscosecha')),
           if (admin) const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
         ]),
       ]),
@@ -88,16 +168,25 @@ class _S extends ConsumerState<PlantDetailPage> {
           const SizedBox(width: 10),
           IconButton.filledTonal(onPressed: _busy ? null : () => _photo(plant, ImageSource.gallery), icon: const Icon(Icons.photo_library_rounded)),
           const SizedBox(width: 6),
-          IconButton.filledTonal(tooltip: 'Analizar ahora', onPressed: _busy ? null : () => _analyzeNow(plant), icon: const Icon(Icons.auto_awesome_rounded)),
+          // No existen consultas de IA a demanda; el backend sólo procesa el cupo semanal.
         ]),
         if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
         const SizedBox(height: 8),
-        const Text('Consejos para fotos comparables: buena luz, buen enfoque, mismo encuadre y distancia; una general y otras de detalle si hay manchas.', style: TextStyle(fontSize: 12, color: CC.gray)),
+        const Text('Fotografía principal: desde arriba hacia abajo, con toda la planta dentro del encuadre y buen enfoque. Registrá su altura en cm. El análisis de IA no se solicita manualmente.', style: TextStyle(fontSize: 12, color: CC.gray)),
         const SizedBox(height: 20),
         Text('Evolución fotográfica (${photos.length})', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         if (photos.isEmpty) const Text('Sin fotografías todavía.') else SizedBox(height: 120, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (_, i) => _Thumb(photo: photos[i]))),
+        PlantEvolution(photos:photos),
+        const SizedBox(height:20),
+        Row(children:[Expanded(child:Text('Observaciones',style:Theme.of(context).textTheme.titleMedium)),
+          if(editor)TextButton.icon(onPressed:_addNote,icon:const Icon(Icons.add),label:const Text('Agregar nota'))]),
+        ...((ref.watch(_notesProvider(widget.plantId)).valueOrNull??<Json>[]).map((n)=>ListTile(
+          leading:Icon(n['voided_at']==null?Icons.note_alt_outlined:Icons.block),
+          title:Text(n['body']?.toString()??''),
+          subtitle:Text(DateFormat('d/M/y HH:mm').format(DateTime.parse(n['created_at']).toLocal())),
+        ))),
         const SizedBox(height: 20),
         Text('Historial de análisis', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -120,6 +209,7 @@ class _Thumb extends ConsumerWidget {
       ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(width: 92, height: 92, color: CC.graphite2, child: url == null ? null : Image.network(url, fit: BoxFit.cover))),
       const SizedBox(height: 4),
       Text(DateFormat('d/M').format(DateTime.parse(photo['taken_at']).toLocal()), style: const TextStyle(fontSize: 11)),
+      if(photo['height_cm']!=null)Text('${photo['height_cm']} cm',style:const TextStyle(fontSize:11)),
     ]);
   }
 }

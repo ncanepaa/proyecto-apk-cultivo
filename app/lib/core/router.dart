@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../features/assistant/assistant_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/home/home_page.dart';
@@ -13,7 +12,8 @@ import '../features/plants/plant_detail_page.dart';
 import '../features/plants/plant_form_page.dart';
 import '../features/plants/plants_page.dart';
 import '../features/shell/app_shell.dart';
-import '../features/stats/stats_page.dart';
+import '../features/postharvest/postharvest_page.dart';
+import '../features/profile/profile_page.dart';
 import '../features/weather/location_page.dart';
 
 class _AuthRefresh extends ChangeNotifier {
@@ -44,8 +44,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, __) => const HomePage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/plants', builder: (_, __) => const PlantsPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/calendar', builder: (_, __) => const CalendarPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/assistant', builder: (_, __) => const AssistantPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/stats', builder: (_, __) => const StatsPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/postharvest', builder: (_, __) => const PostharvestPage())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, __) => const ProfilePage())]),
         ],
       ),
       GoRoute(path: '/plant/new', builder: (_, __) => const PlantFormPage()),
