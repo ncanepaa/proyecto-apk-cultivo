@@ -60,6 +60,7 @@ class CycleReportService {
     final notes=await _records('plant_notes',plantId,'created_at');
     final analysis=await _records('ai_analysis',plantId,'created_at');
     final stages=await _records('postharvest_events',plantId,'changed_at');
+    final indoor=await _records('plant_environment_readings',plantId,'measured_at');
     final products=List<Json>.from(await db.from('plant_fertilizer_choices')
       .select('brand,product_name,stage').eq('plant_id',plantId).limit(1000));
 
@@ -97,6 +98,10 @@ class CycleReportService {
       _heading('Notas y observaciones'),
       for(final n in notes)_text('${_date(n['created_at'])} — '
         '${n['body']}${n['voided_at']!=null?' (anulada)':''}'),
+      _heading('Mediciones ambientales interiores'),
+      for(final r in indoor)_text('${_date(r['measured_at'])} — '
+        '${r['temperature_c']??'—'} °C · ${r['humidity_pct']??'—'}% HR'
+        '${r['notes']!=null?' · ${r['notes']}':''}'),
       _heading('Observaciones de IA'),
       for(final a in analysis)_text('${_date(a['created_at'])} — '
         'Estado: ${a['state']} · Incertidumbre: ${a['uncertainty']} — ${a['summary']}'
