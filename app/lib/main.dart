@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -8,6 +9,7 @@ import 'core/env.dart';
 import 'core/push.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/plants/offline_photo_queue.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +18,11 @@ Future<void> main() async {
     return;
   }
   await Supabase.initialize(url: Env.supabaseUrl, anonKey: Env.supabaseAnonKey);
+  AppLifecycleListener(onResume:()=>unawaited(OfflinePhotoQueue.syncPending()));
+  Supabase.instance.client.auth.onAuthStateChange.listen((state){
+    if(state.session!=null)unawaited(OfflinePhotoQueue.syncPending());
+  });
+  unawaited(OfflinePhotoQueue.syncPending());
   // Las notificaciones push requieren google-services.json; sin él la app funciona igual, sin push.
   try { await Firebase.initializeApp(); await Push.init(); } catch (_) {}
   runApp(const ProviderScope(child: CultivoApp()));
