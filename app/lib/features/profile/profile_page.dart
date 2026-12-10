@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/data.dart';
+import '../../core/app_lock.dart';
 import '../plants/offline_photo_queue.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
@@ -136,9 +137,24 @@ class _ProfileState extends ConsumerState<ProfilePage> {
           ]);
         }),
         const Divider(height:32),
-        const ListTile(leading:Icon(Icons.fingerprint),
-          title:Text('Bloqueo biométrico opcional'),
-          subtitle:Text('Integración nativa pendiente de validación Android/iOS.')),
+        if(user!=null)FutureBuilder<bool>(
+          future:DeviceLockSettings.enabled(user.id),
+          builder:(ctx,snapshot)=>SwitchListTile(
+            secondary:const Icon(Icons.fingerprint),
+            title:const Text('Bloqueo al abrir la aplicación'),
+            subtitle:const Text('Huella, rostro o PIN del dispositivo, sin almacenar biometría.'),
+            value:snapshot.data??false,
+            onChanged:(v)async{
+              if(v){
+                final approved=await DeviceLockSettings.authenticate();
+                if(!approved){if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content:Text('No se pudo activar: el dispositivo no confirmó la identidad.')));return;}
+              }
+              await DeviceLockSettings.set(user.id,v);
+              if(mounted)setState((){});
+            },
+          ),
+        ),
         ListTile(leading:const Icon(Icons.logout),title:const Text('Cerrar sesión'),
           onTap:_logout),
       ]));
