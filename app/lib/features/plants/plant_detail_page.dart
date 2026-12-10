@@ -13,7 +13,7 @@ import 'guided_camera_page.dart';
 import 'indoor_readings.dart';
 
 final _plantProvider = FutureProvider.family<Json?, String>((ref, id) async =>
-    await db.from('plants_with_age').select().eq('id', id).maybeSingle());
+    await db.from('plants_with_age_v2').select().eq('id', id).maybeSingle());
 final _photosProvider = FutureProvider.family<List<Json>, String>((ref, id) async =>
     List<Json>.from(await db.from('plant_photos').select().eq('plant_id', id).isFilter('deleted_at', null).order('taken_at', ascending: false)));
 final _notesProvider=FutureProvider.family<List<Json>,String>((ref,id) async =>
@@ -128,9 +128,20 @@ class _S extends ConsumerState<PlantDetailPage> {
     final photos = ref.watch(_photosProvider(widget.plantId)).valueOrNull ?? [];
     final analyses = ref.watch(_analysesProvider(widget.plantId)).valueOrNull ?? [];
     final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
-    final editor = canEdit(ws), admin = ws?['role'] == 'admin';
+    final editor = canEdit(ws) && plant?['cycle_closed_at']==null, admin = ws?['role'] == 'admin';
     if (plant == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     final latest = analyses.isEmpty ? null : analyses.first;
+    if(plant['cycle_closed_at']!=null){
+      return Scaffold(appBar:AppBar(title:Text(plant['name'] as String)),
+        body:Center(child:Padding(padding:const EdgeInsets.all(24),
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
+            const Icon(Icons.lock_outline,size:48),
+            const SizedBox(height:12),
+            const Text('Este ciclo está cerrado y su informe es definitivo.',textAlign:TextAlign.center),
+            const SizedBox(height:8),
+            const Text('Consultá el PDF desde Poscosecha → Finalizadas.',textAlign:TextAlign.center),
+          ]))));
+    }
     return Scaffold(
       appBar: AppBar(title: Text(plant['name']), actions: [
         if (editor) PopupMenuButton<String>(onSelected: (v) async {
