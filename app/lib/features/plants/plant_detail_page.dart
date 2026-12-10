@@ -9,9 +9,11 @@ import '../../core/data.dart';
 import '../../core/theme.dart';
 import 'photo_service.dart';
 import 'plant_evolution.dart';
+import 'guided_camera_page.dart';
+import 'indoor_readings.dart';
 
 final _plantProvider = FutureProvider.family<Json?, String>((ref, id) async =>
-    await db.from('plants_with_age').select().eq('id', id).maybeSingle());
+    await db.from('plants_with_age_v2').select().eq('id', id).maybeSingle());
 final _photosProvider = FutureProvider.family<List<Json>, String>((ref, id) async =>
     List<Json>.from(await db.from('plant_photos').select().eq('plant_id', id).isFilter('deleted_at', null).order('taken_at', ascending: false)));
 final _notesProvider=FutureProvider.family<List<Json>,String>((ref,id) async =>
@@ -35,7 +37,11 @@ class _S extends ConsumerState<PlantDetailPage> {
   Future<void> _photo(Json plant, ImageSource src) async {
     setState(() => _busy = true);
     try {
-      final r = await addPhoto(plant: plant, source: src, requestHeight: _measureHeight);
+      final supplied=src==ImageSource.camera?await Navigator.push<XFile>(context,
+        MaterialPageRoute(builder:(_)=>const GuidedCameraPage())):null;
+      if(src==ImageSource.camera&&supplied==null){setState(()=>_busy=false);return;}
+      final r = await addPhoto(plant: plant, source: src,
+        supplied:supplied,requestHeight: _measureHeight);
       if (r?.error != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r!.error!)));
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : friendlyError(e)))); }
     _refresh();
@@ -122,9 +128,20 @@ class _S extends ConsumerState<PlantDetailPage> {
     final photos = ref.watch(_photosProvider(widget.plantId)).valueOrNull ?? [];
     final analyses = ref.watch(_analysesProvider(widget.plantId)).valueOrNull ?? [];
     final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
-    final editor = canEdit(ws), admin = ws?['role'] == 'admin';
+    final editor = canEdit(ws) && plant?['cycle_closed_at']==null, admin = ws?['role'] == 'admin';
     if (plant == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     final latest = analyses.isEmpty ? null : analyses.first;
+    if(plant['cycle_closed_at']!=null){
+      return Scaffold(appBar:AppBar(title:Text(plant['name'] as String)),
+        body:Center(child:Padding(padding:const EdgeInsets.all(24),
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
+            const Icon(Icons.lock_outline,size:48),
+            const SizedBox(height:12),
+            const Text('Este ciclo está cerrado y su informe es definitivo.',textAlign:TextAlign.center),
+            const SizedBox(height:8),
+            const Text('Consultá el PDF desde Poscosecha → Finalizadas.',textAlign:TextAlign.center),
+          ]))));
+    }
     return Scaffold(
       appBar: AppBar(title: Text(plant['name']), actions: [
         if (editor) PopupMenuButton<String>(onSelected: (v) async {
@@ -179,6 +196,10 @@ class _S extends ConsumerState<PlantDetailPage> {
         if (photos.isEmpty) const Text('Sin fotografías todavía.') else SizedBox(height: 120, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (_, i) => _Thumb(photo: photos[i]))),
         PlantEvolution(photos:photos),
+        if(plant['environment']=='indoor')...[
+          const SizedBox(height:20),
+          IndoorReadings(plantId:widget.plantId,editable:editor&&plant['cycle_closed_at']==null),
+        ],
         const SizedBox(height:20),
         Row(children:[Expanded(child:Text('Observaciones',style:Theme.of(context).textTheme.titleMedium)),
           if(editor)TextButton.icon(onPressed:_addNote,icon:const Icon(Icons.add),label:const Text('Agregar nota'))]),

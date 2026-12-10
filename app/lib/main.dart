@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/env.dart';
+import 'core/app_lock.dart';
 import 'core/push.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
@@ -21,6 +23,11 @@ Future<void> main() async {
   AppLifecycleListener(onResume:()=>unawaited(OfflinePhotoQueue.syncPending()));
   Supabase.instance.client.auth.onAuthStateChange.listen((state){
     if(state.session!=null)unawaited(OfflinePhotoQueue.syncPending());
+  });
+  Connectivity().onConnectivityChanged.listen((states){
+    if(states.any((s)=>s!=ConnectivityResult.none)){
+      unawaited(OfflinePhotoQueue.syncPending());
+    }
   });
   unawaited(OfflinePhotoQueue.syncPending());
   // Las notificaciones push requieren google-services.json; sin él la app funciona igual, sin push.
@@ -41,6 +48,7 @@ class CultivoApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: mode,
       routerConfig: router,
+      builder:(context,child)=>DeviceLockGate(child:child??const SizedBox()),
       locale: const Locale('es'),
       supportedLocales: const [Locale('es'), Locale('en')],
       localizationsDelegates: const [

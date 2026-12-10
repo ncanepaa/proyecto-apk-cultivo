@@ -1,7 +1,7 @@
 // POST { location_id, force?: boolean }  (usuario)  ·  POST { all: true } con x-cron-secret (planificador)
 // Obtiene clima real de Open-Meteo, lo guarda con caché de 30 min y genera alertas derivadas.
 import { handler, json, requireUser, requireCron, serviceClient, HttpError } from '../_shared/http.ts';
-import { deriveWeatherAlerts, WEATHER_DISCLAIMER } from '../_shared/weather_rules.ts';
+import { deriveWeatherAlerts, preventiveAdvice, WEATHER_DISCLAIMER } from '../_shared/weather_rules.ts';
 import { createAlert } from '../_shared/alerts.ts';
 
 const CACHE_MIN = 30;
@@ -44,15 +44,45 @@ async function refresh(sc: ReturnType<typeof serviceClient>, loc: any, force: bo
     precipitation_probability_max:d.precipitation_probability_max,
     precipitation_sum:d.precipitation_sum,uv_index_max:d.uv_index_max });
   if (derived.length) {
-    // Solo interesan si hay plantas en exterior asociadas a esta ubicación
-    const { count } = await sc.from('plants').select('id', { count: 'exact', head: true })
-      .eq('weather_location_id', loc.id).eq('environment', 'outdoor').is('deleted_at', null).is('archived_at', null);
+    // Cada advertencia y revisión corresponde a una planta exterior concreta.
+    const {data: plants,error:plantsError}=await sc.from('plants')
+      .select('id,name,workspace_id').eq('weather_location_id',loc.id)
+      .eq('environment','outdoor').is('deleted_at',null).is('archived_at',null);
+    if(plantsError)throw plantsError;
     for (const a of derived) {
       const { data: existing } = await sc.from('weather_alerts').select('id').eq('location_id', loc.id).eq('kind', a.kind).eq('starts_at', `${a.date}T00:00:00Z`).limit(1);
       if (!existing?.length)
         await sc.from('weather_alerts').insert({ location_id: loc.id, kind: a.kind, severity: a.severity, message: a.message, starts_at: `${a.date}T00:00:00Z`, source: 'derived' });
-      if (count) await createAlert(sc, { workspace_id: loc.workspace_id, type: 'weather', severity: a.severity,
-        title: `Clima en ${loc.name}`, body: a.message, dedupe_key: `wx:${loc.id}:${a.dedupeKey}`, deep_link: 'cultivo://weather' });
+      for(const plant of plants??[]){
+        const advice=preventiveAdvice(a.kind);
+        await createAlert(sc,{
+          workspace_id:plant.workspace_id,plant_id:plant.id,
+          type:'weather',severity:a.severity,
+          title:`${plant.name}: alerta de clima`,
+          body:`${a.message} Acción opcional: ${advice}`,
+          dedupe_key:`wx:${loc.id}:${plant.id}:${a.dedupeKey}`,
+          deep_link:`cultivo://plant/${plant.id}`,
+        });
+        const followUpKinds=['storm','hail','strong_wind','frost','extreme_temp','heat_wave'];
+        if(followUpKinds.includes(a.kind)){
+          const date=new Date(Date.parse(a.date+'T00:00:00Z')+86400000)
+            .toISOString().slice(0,10);
+          const title=`Revisar planta después de ${a.kind} (${a.date})`;
+          const {data:old,error:oldError}=await sc.from('schedule_events')
+            .select('id').eq('plant_id',plant.id)
+            .eq('scheduled_date',date).eq('title',title)
+            .is('deleted_at',null).limit(1);
+          if(oldError)throw oldError;
+          if(!old?.length){
+            const {error:writeError}=await sc.from('schedule_events').insert({
+              workspace_id:plant.workspace_id,plant_id:plant.id,
+              kind:'custom',title,original_date:date,scheduled_date:date,
+              notes:`Revisar visualmente efectos del clima; ${advice} No confirmar acciones no realizadas.`,
+            });
+            if(writeError)throw writeError;
+          }
+        }
+      }
     }
   }
   return { record: saved, cached: false };

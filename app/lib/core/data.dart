@@ -33,7 +33,7 @@ final plantsProvider = StreamProvider<List<Json>>((ref) async* {
   if (ws == null) { yield []; return; }
   // Realtime: cualquier cambio de plantas de este espacio refresca la lista.
   yield* db.from('plants').stream(primaryKey: ['id']).eq('workspace_id', ws['id']).asyncMap((_) async {
-    return List<Json>.from(await db.from('plants_with_age').select().eq('workspace_id', ws['id']).isFilter('deleted_at', null).order('created_at'));
+    return List<Json>.from(await db.from('plants_with_age_v2').select().eq('workspace_id', ws['id']).isFilter('deleted_at', null).order('created_at'));
   });
 });
 

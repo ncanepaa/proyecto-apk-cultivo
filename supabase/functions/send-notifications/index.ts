@@ -109,6 +109,29 @@ async function schedule(sc: any) {
           `Corresponde registrar una foto desde arriba y la altura en centímetros.`);
     }
   }
+  // Recordatorios de compras creados voluntariamente por cada usuario.
+  // Se envían una sola vez y luego obedecen al horario de descanso normal.
+  const {data:purchase,error:purchaseError}=await sc.from('purchase_reminders')
+    .select('id,user_id,product_name').is('completed_at',null)
+    .is('notified_at',null).lte('remind_at',new Date().toISOString()).limit(200);
+  if(purchaseError)throw purchaseError;
+  for(const p of purchase??[]){
+    const link=`cultivo://purchase-reminder/${p.id}`;
+    const {count,error:foundError}=await sc.from('notifications').select('id',
+      {count:'exact',head:true}).eq('user_id',p.user_id).eq('deep_link',link);
+    if(foundError)throw foundError;
+    if(!count){
+      const {error:insertErr}=await sc.from('notifications').insert({
+        user_id:p.user_id,title:'Recordatorio de compra',
+        body:`Comprar: ${p.product_name}`,deep_link:link,
+      });
+      if(insertErr)throw insertErr;
+      created++;
+    }
+    await sc.from('purchase_reminders').update({
+      notified_at:new Date().toISOString(),
+    }).eq('id',p.id).is('notified_at',null);
+  }
   return created;
 }
 

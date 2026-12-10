@@ -58,6 +58,36 @@ gradle.write_text(content)
 print("Android: core library desugaring configurado")
 PY
 
+# local_auth necesita FlutterFragmentActivity para la autenticación Android.
+python3 - <<'PY'
+from pathlib import Path
+
+for main in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
+    src = main.read_text()
+    src = src.replace("import io.flutter.embedding.android.FlutterActivity",
+                      "import io.flutter.embedding.android.FlutterFragmentActivity")
+    src = src.replace(": FlutterActivity()", ": FlutterFragmentActivity()")
+    main.write_text(src)
+    print("Android: FlutterFragmentActivity habilitada para biometría")
+
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+src = manifest.read_text()
+if 'android.permission.USE_BIOMETRIC' not in src:
+    src = src.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application', 1)
+manifest.write_text(src)
+PY
+
+# En iOS, Face ID sólo funciona si existe su descripción de privacidad.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("ios/Runner/Info.plist")
+if p.is_file():
+    s = p.read_text()
+    if "NSFaceIDUsageDescription" not in s:
+        s = s.replace("</dict>", "<key>NSFaceIDUsageDescription</key>\n<string>Desbloquear Cultivo Control de manera segura.</string>\n</dict>",1)
+        p.write_text(s)
+PY
+
 # Firebase (push): si existe google-services.json se activa el plugin
 if [ -f android/app/google-services.json ]; then
   grep -q "google-services" android/app/build.gradle* || echo "AVISO: agregá el plugin com.google.gms.google-services (ver docs/INSTALACION.md, paso 6)"

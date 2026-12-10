@@ -9,6 +9,7 @@ import '../../core/data.dart';
 import '../weather/weather_card.dart';
 import 'photo_service.dart' show photoQualityIssue;
 import 'offline_photo_queue.dart';
+import 'guided_camera_page.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
@@ -74,20 +75,37 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   String? copiedFrom;
   final Map<String,List<String>> varietiesByBank={};
   List<String> savedBanks=[];
+  final Map<String,String> bankOrigins={};
+  final Set<String> pendingBanks={};
+  final Set<String> pendingVarieties={};
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
     try{
       final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
-      final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(1000);
-      final seedBanks=await db.from('seed_bank_catalog').select('name').eq('status','approved').limit(1000);
+      final uid=db.auth.currentUser!.id;
+      final g=await db.from('genetics_catalog').select('bank,variety,status')
+        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
+      final seedBanks=await db.from('seed_bank_catalog').select('name,origin_country,status')
+        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
       if(!mounted)return;
       setState((){
         approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
         varietiesByBank.clear();
+        pendingVarieties.clear();
         for(final r in g){
           final bankName=r['bank'] as String;
-          varietiesByBank.putIfAbsent(bankName,()=>[]).add(r['variety'] as String);
+          final varietyName=r['variety'] as String;
+          varietiesByBank.putIfAbsent(bankName,()=>[]).add(varietyName);
+          if(r['status']!='approved'){
+            pendingVarieties.add('${bankName.toLowerCase()}|${varietyName.toLowerCase()}');
+          }
+        }
+        bankOrigins.clear();pendingBanks.clear();
+        for(final r in seedBanks){
+          final bankName=r['name'] as String;
+          bankOrigins[bankName]=r['origin_country']?.toString()??'Otro país';
+          if(r['status']!='approved')pendingBanks.add(bankName.toLowerCase());
         }
         savedBanks=[...seedBanks.map((r)=>r['name'] as String),...g.map((r)=>r['bank'] as String)].toSet().toList()..sort();
       });
@@ -106,13 +124,29 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   Widget suggestion(String title,TextEditingController ctl,List<String> suggestions,{bool bankField=false}){
     final q=ctl.text.toLowerCase();
-    final matches=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).take(7);
+    final options=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).toList();
+    if(bankField&&q.isEmpty){
+      int rank(String name){
+        switch(bankOrigins[name]){
+          case 'Argentina':return 0;
+          case 'Chile':return 1;
+          case 'Uruguay':return 2;
+          case 'Internacional':return 3;
+          default:return 4;
+        }
+      }
+      options.sort((a,b)=>rank(a)!=rank(b)?rank(a).compareTo(rank(b)):a.toLowerCase().compareTo(b.toLowerCase()));
+    }
+    final matches=options.take(7);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
         decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
         for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
-          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
+          child:ActionChip(label:Text(bankField
+            ?(pendingBanks.contains(item.toLowerCase())?'$item · Pendiente':'$item · ${bankOrigins[item]??'Catálogo'}')
+            :(pendingVarieties.contains('${bank.text.trim().toLowerCase()}|${item.toLowerCase()}')?'$item · Pendiente':item)),
+            onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
       ])),
     ]);
   }
@@ -288,7 +322,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   }
   Future<void> captureFirstPhoto()async {
     try{
-      final picked=await ImagePicker().pickImage(source:ImageSource.camera,maxWidth:3000);
+      final picked=await Navigator.push<XFile>(context,
+        MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
       if(picked==null)return;
       final bytes=await FlutterImageCompress.compressWithFile(
         picked.path,minWidth:1600,minHeight:1600,quality:85,

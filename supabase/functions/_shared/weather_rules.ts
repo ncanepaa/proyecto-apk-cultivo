@@ -100,3 +100,19 @@ export function deriveWeatherAlerts(d: DailyForecast, t = THRESHOLDS): DerivedAl
 // Condiciones estimadas del exterior: nunca se presentan como medición del ambiente de una planta.
 export const WEATHER_DISCLAIMER =
   'Estimación del exterior para la ciudad configurada; no es una medición directa del ambiente de la planta.';
+
+/** Consejos conservadores y opcionales, sin IA ni diagnóstico vegetal. */
+export function preventiveAdvice(kind:DerivedAlert['kind']):string {
+ const map:Record<DerivedAlert['kind'],string>={
+  frost:'Considerá resguardar las macetas expuestas y revisar la temperatura del sitio.',
+  extreme_temp:'Considerá sombra temporal, ventilación y revisar el estado del sustrato; no riegues sólo por el pronóstico.',
+  heat_wave:'Preveé sombra y ventilación durante las horas más calurosas; verificá el riego según necesidad real.',
+  storm:'Asegurá elementos sueltos y evitá manipular instalaciones eléctricas durante la tormenta.',
+  hail:'Si es seguro hacerlo, considerá resguardar macetas y protegerlas del impacto.',
+  strong_wind:'Revisá soportes, macetas y objetos que puedan volcarse; priorizá tu seguridad.',
+  temp_swing:'Observá cómo evoluciona la planta y evitá cambios bruscos adicionales de ambiente.',
+  rain:'Revisá drenaje y exposición. La probabilidad de lluvia no significa que haya llovido.',
+  high_uv:'Considerá sombra temporal si observás estrés por exposición; evitá cambios repentinos.',
+ };
+ return map[kind];
+}
