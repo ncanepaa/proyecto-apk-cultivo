@@ -7,17 +7,17 @@ on conflict(id) do nothing;
 create policy cycle_reports_storage_read_v13 on storage.objects
   for select to authenticated using(
     bucket_id='cycle-reports'
-    and (string_to_array(name,'/'))[1]=(select auth.uid())::text
+    and (string_to_array(storage.objects.name,'/'))[1]=(select auth.uid())::text
   );
 create policy cycle_reports_storage_insert_v13 on storage.objects
   for insert to authenticated with check(
     bucket_id='cycle-reports'
-    and (string_to_array(name,'/'))[1]=(select auth.uid())::text
-    and (string_to_array(name,'/'))[3]='informe.pdf'
+    and (string_to_array(storage.objects.name,'/'))[1]=(select auth.uid())::text
+    and (string_to_array(storage.objects.name,'/'))[3]='informe.pdf'
     and exists(
       select 1 from public.plants p
       join public.workspaces w on w.id=p.workspace_id
-      where p.id::text=(string_to_array(name,'/'))[2]
+      where p.id::text=(string_to_array(storage.objects.name,'/'))[2]
         and w.owner_id=(select auth.uid())
         and p.postharvest_stage='complete'
         and p.cycle_closed_at is null
