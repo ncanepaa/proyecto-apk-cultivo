@@ -36,7 +36,7 @@ class _S extends ConsumerState<PlantDetailPage> {
     try {
       final r = await addPhoto(plant: plant, source: src, requestHeight: _measureHeight);
       if (r?.error != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r!.error!)));
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : friendlyError(e)))); }
     _refresh();
     if (mounted) setState(() => _busy = false);
   }
@@ -90,7 +90,6 @@ class _S extends ConsumerState<PlantDetailPage> {
         );
       }),
     );
-    // Se libera luego de que el diálogo termine de desmontarse.
     return result;
   }
 
