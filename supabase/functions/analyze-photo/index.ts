@@ -37,6 +37,10 @@ handler(async (req) => {
   const { client, user } = await requireUser(req);
   const { photo_id, trigger = 'auto' } = await req.json();
   if (!photo_id) throw new HttpError(400, 'Falta photo_id');
+  if(trigger!=='auto') throw new HttpError(403,'Los análisis de IA manuales están deshabilitados.');
+  if(Deno.env.get('AI_ENABLED')!=='true' || Deno.env.get('AI_FREE_ONLY')!=='true' ||
+     (Deno.env.get('AI_PROVIDER')??'gemini').toLowerCase()!=='gemini')
+    throw new HttpError(503,'El análisis está pendiente hasta verificar la disponibilidad gratuita.');
 
   // RLS: si el usuario no pertenece al espacio, esta consulta no devuelve nada.
   const { data: photo } = await client.from('plant_photos').select('*, plants(*)').eq('id', photo_id).is('deleted_at', null).maybeSingle();
@@ -44,8 +48,27 @@ handler(async (req) => {
   const plant = photo.plants;
 
   const sc = serviceClient();
-  if (!(await enforceQuota(sc, 'analysis', plant.workspace_id, Number(Deno.env.get('AI_DAILY_ANALYSES') ?? 40))))
-    throw new HttpError(429, 'Se alcanzó el límite diario de análisis de este espacio');
+  // No analizar dos veces la misma foto ni una planta más de una vez cada 7 días.
+  const {data: existing,error: existingError}=await sc.from('ai_analysis').select('id,photo_id,created_at')
+    .eq('plant_id',plant.id).order('created_at',{ascending:false}).limit(1);
+  if(existingError)throw existingError;
+  if(existing?.[0]?.photo_id===photo_id)throw new HttpError(409,'La foto ya tiene un análisis.');
+  if(existing?.[0] && Date.now()-new Date(existing[0].created_at).getTime()<7*86400_000)
+    throw new HttpError(429,'Esta planta ya recibió su análisis semanal.');
+  // Fallar cerrado: límites desconocidos o errores consultando cuotas impiden llamar al proveedor.
+  const globalLimit=Number(Deno.env.get('AI_DAILY_ANALYSES_GLOBAL')??'0');
+  const userLimit=Number(Deno.env.get('AI_DAILY_ANALYSES_USER')??'0');
+  const since=new Date(Date.now()-86400_000).toISOString();
+  if(!Number.isInteger(globalLimit)||globalLimit<=0||!Number.isInteger(userLimit)||userLimit<=0)
+    throw new HttpError(503,'No están configurados los límites gratuitos.');
+  const [globalQ,userQ]=await Promise.all([
+    sc.from('ai_analysis').select('id',{count:'exact',head:true}).gte('created_at',since),
+    sc.from('ai_analysis').select('id',{count:'exact',head:true}).eq('requested_by',user.id).gte('created_at',since),
+  ]);
+  if(globalQ.error||userQ.error)throw new HttpError(503,'No se pudo verificar el cupo gratuito.');
+  if((globalQ.count??globalLimit)>=globalLimit||(userQ.count??userLimit)>=userLimit)
+    throw new HttpError(429,'Cupo gratuito agotado. La foto queda disponible para un análisis posterior.');
+
 
   const download = async (path: string) => {
     const { data, error } = await sc.storage.from('plant-photos').download(path);
