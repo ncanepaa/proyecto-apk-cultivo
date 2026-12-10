@@ -34,10 +34,12 @@ handler(async(req)=>{
     .eq('plant_id',plantId).maybeSingle();
   if(old){
     if(old.owner_id!==user.id)throw new HttpError(403,'Informe no autorizado');
-    if(old.photos_cleaned_at===null){
-      try{await clearPhotos(sc,plantId);}catch(e){console.error('PDF_CLEANUP',e);}
+    let cleanupPending=old.photos_cleaned_at===null;
+    if(cleanupPending){
+      try{await clearPhotos(sc,plantId);cleanupPending=false;}
+      catch(e){console.error('PDF_CLEANUP',e);}
     }
-    return json({closed:true,report_path:old.storage_path,cleanup_pending:old.photos_cleaned_at===null});
+    return json({closed:true,report_path:old.storage_path,cleanup_pending:cleanupPending});
   }
   if(plant.postharvest_stage!=='complete' || !plant.archived_at)
     throw new HttpError(409,'La poscosecha todavía no está completa.');
@@ -64,6 +66,11 @@ handler(async(req)=>{
     p_hash:hash,p_size:blob.size,p_photos:expected,
   });
   if(rpcError)throw new HttpError(409,rpcError.message);
+  // Una planta cerrada no debe volver a gastar cupo de IA pendiente.
+  await sc.from('photo_analysis_jobs').update({
+    status:'done',finished_at:new Date().toISOString(),
+    last_error:'Cultivo finalizado sin análisis pendiente',
+  }).eq('plant_id',plantId).neq('status','done');
   let cleanupPending=false;
   try{await clearPhotos(sc,plantId);}
   catch(e){cleanupPending=true;console.error('PDF_CLEANUP',e);}
