@@ -126,6 +126,7 @@ class CycleReportService {
     }
     pdf.addPage(pw.MultiPage(
       pageFormat:PdfPageFormat.a4,
+      maxPages:200,
       margin:const pw.EdgeInsets.all(36),
       footer:(context)=>pw.Text('Cultivo Control · Página ${context.pageNumber} de ${context.pagesCount}',
         style:const pw.TextStyle(fontSize:8)),
