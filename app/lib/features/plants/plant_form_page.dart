@@ -1,457 +1,324 @@
-import 'dart:convert';
 import 'dart:async';
-import 'package:url_launcher/url_launcher.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
-
 import '../../core/data.dart';
-import '../weather/weather_card.dart';
 
-/// Etiquetas de los datos que la IA puede encontrar en la ficha del banco.
-const _labels = <String, String>{
-  'variety_name': 'Variedad',
-  'species': 'Especie',
-  'genetics': 'Genética',
-  'seed_type': 'Tipo de semilla',
-  'flowering_days_min': 'Floración mínima (días)',
-  'flowering_days_max': 'Floración máxima (días)',
-  'flowering_weeks_min': 'Floración mínima (semanas)',
-  'flowering_weeks_max': 'Floración máxima (semanas)',
-  'cycle_days_min': 'Ciclo completo mínimo (días)',
-  'cycle_days_max': 'Ciclo completo máximo (días)',
-  'height': 'Altura',
-  'yield': 'Rendimiento',
-  'aroma_flavor': 'Aroma y sabor',
-};
-const _numericKeys = {
-  'flowering_days_min', 'flowering_days_max', 'flowering_weeks_min', 'flowering_weeks_max', 'cycle_days_min', 'cycle_days_max',
-};
+const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
+const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
+const genetics=['Mandarino XXL','Amnesia Haze','Blue Dream','Critical','Gelato','Gorilla Glue','Northern Lights','OG Kush','White Widow'];
+const brands=['Advanced Nutrients','Atami','Athena','Azteka Nutrients','BAC','Biobizz','Canna','Cannabiogen','Dutch Pro','Eco Mambo','General Hydroponics','Green House Feeding','Grotek','House & Garden','Kawsay','Mantra','Mills','Namasté Nutrientes','Pangea Nutrientes','Phitonat','Plagron','Powder Feeding','Pura Pacha','Top Crop','Treemix','Vamp'];
+const lampTypes={'led':'LED espectro completo','quantum':'LED Quantum Board','cob':'LED COB','hps':'Sodio HPS','mh':'Halogenuros metálicos','cfl':'Fluorescente / CFL','other':'Otro'};
+const wattages=[50,100,150,200,250,300,400,480,600,720,1000];
 
-class _Suggestion {
-  final String key;
-  final String evidence;
-  final TextEditingController ctl;
-  bool use = true;
-  _Suggestion(this.key, String value, this.evidence) : ctl = TextEditingController(text: value);
+class Product {
+  final String brand,name;
+  final List<String> phases;
+  final String? catalogId;
+  const Product(this.brand,this.name,this.phases,[this.catalogId]);
+  String get key => brand+'|'+name;
 }
+const sample=<Product>[
+  Product('Advanced Nutrients','pH Perfect Sensi Grow A',['vegetation']),
+  Product('Advanced Nutrients','pH Perfect Sensi Grow B',['vegetation']),
+  Product('Advanced Nutrients','Iguana Juice Grow',['vegetation']),
+  Product('Advanced Nutrients','Bud Ignitor',['preflower']),
+  Product('Advanced Nutrients','pH Perfect Sensi Bloom A',['preflower','flower']),
+  Product('Advanced Nutrients','pH Perfect Sensi Bloom B',['preflower','flower']),
+  Product('Advanced Nutrients','Big Bud',['flower']),
+  Product('Advanced Nutrients','Overdrive',['flower']),
+  Product('Kawsay','Base A',['vegetation','preflower','flower']),
+  Product('Kawsay','Base B',['vegetation','preflower','flower']),
+  Product('Kawsay','Vege',['vegetation']),
+  Product('Kawsay','Bloom',['preflower','flower']),
+  Product('House & Garden','Grow Powder',['vegetation']),
+  Product('House & Garden','Roots Excelurator Gold',['vegetation','preflower']),
+  Product('House & Garden','Bloom Powder',['preflower','flower']),
+  Product('House & Garden','Bud-XL',['flower']),
+  Product('House & Garden','Top Booster',['flower']),
+  Product('Namasté Nutrientes','Amazonia',['vegetation']),
+  Product('Namasté Nutrientes','Oro Negro',['vegetation']),
+  Product('Namasté Nutrientes','Trico+',['preflower','flower']),
+  Product('Namasté Nutrientes','Flora Booster',['flower']),
+  Product('Top Crop','Top Veg',['vegetation']),
+  Product('Top Crop','Top Bloom',['preflower','flower']),
+  Product('Top Crop','Top Candy',['flower']),
+  Product('Biobizz','Bio-Grow',['vegetation']),
+  Product('Biobizz','Bio-Bloom',['preflower','flower']),
+  Product('Biobizz','Top-Max',['flower']),
+];
 
 class PlantFormPage extends ConsumerStatefulWidget {
   const PlantFormPage({super.key});
   @override
-  ConsumerState<PlantFormPage> createState() => _S();
+  ConsumerState<PlantFormPage> createState()=>_Wizard();
 }
 
-class _S extends ConsumerState<PlantFormPage> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController(),
-      _species = TextEditingController(),
-      _variety = TextEditingController(),
-      _seedBank = TextEditingController(),
-      _desc = TextEditingController(),
-      _place = TextEditingController();
-  DateTime? _sprout, _germ;
-  String _env = 'indoor';
-  bool _busy = false;
-
-  /// Ficha confirmada por el usuario: {fields, evidence, source, confirmed_at}. Null si no cargó ninguna.
-  Map<String, dynamic>? _info;
-
-  Future<DateTime?> _pick(DateTime? init) =>
-      showDatePicker(context: context, initialDate: init ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime.now());
-
-  void _snack(String m) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
-  }
-
-  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
-
-  // ───────────── Ficha del banco de semillas ─────────────
-
-  // Búsqueda automática: se inicia cuando banco y variedad dejan de editarse.
-  Timer? _lookupTimer;
-  bool _searching = false;
-  String _lastQuery = '';
-  List<Map<String, String>> _sources = [];
-
-  void _queueLookup(String _) {
-    _lookupTimer?.cancel();
-    // Una ficha anterior no puede guardarse para otra combinación de banco y variedad.
-    _lastQuery = '';
-    if (_info != null || _sources.isNotEmpty) {
-      setState(() { _info = null; _sources = []; });
-    }
-    if (_seedBank.text.trim().length < 2 || _variety.text.trim().length < 2) return;
-    _lookupTimer = Timer(const Duration(milliseconds: 1600), () => _lookupVariety());
-  }
-
-  Future<void> _lookupVariety({bool force = false}) async {
-    if (!mounted) return;
-    if (_searching) {
-      _lookupTimer?.cancel();
-      _lookupTimer = Timer(const Duration(milliseconds: 1000), () => _lookupVariety(force: true));
-      return;
-    }
-    final bank = _seedBank.text.trim(), variety = _variety.text.trim();
-    if (bank.length < 2 || variety.length < 2) {
-      if (force) _snack('Ingresá primero el banco y la variedad.');
-      return;
-    }
-    final query = '${bank.toLowerCase()}|${variety.toLowerCase()}';
-    if (!force && query == _lastQuery) return;
-    _lookupTimer?.cancel();
-    setState(() { _searching = true; _lastQuery = query; });
-    try {
-      final response = await db.functions.invoke('extract-variety', body: {
-        'bank': bank, 'variety': variety,
-      });
-      if (!mounted || query != '${_seedBank.text.trim().toLowerCase()}|${_variety.text.trim().toLowerCase()}') return;
-      // Dependiendo del content-type/runtime, invoke puede devolver JSON
-      // decodificado o una cadena JSON. Ambos casos deben aceptarse.
-      final dynamic payload = response.data is String
-          ? jsonDecode(response.data as String)
-          : response.data;
-      if (payload is! Map) {
-        throw const FormatException('La función devolvió una respuesta que no es un objeto JSON.');
-      }
-      final data = Map<String, dynamic>.from(payload);
-      final sources = (data['sources'] as List? ?? [])
-          .whereType<Map>()
-          .map((s) => {'title': '${s['title'] ?? 'Fuente'}', 'url': '${s['url'] ?? ''}'})
-          .where((s) => s['url']!.startsWith('https://') || s['url']!.startsWith('http://'))
-          .toList();
-      _sources = sources;
-      final fields = Map<String, dynamic>.from(data['fields'] as Map? ?? {});
-      final items = <_Suggestion>[];
-      for (final key in _labels.keys) {
-        final f = fields[key];
-        if (f is Map && f['value'] != null && f['evidence'] != null) {
-          items.add(_Suggestion(key, '${f['value']}', '${f['evidence']}'));
-        }
-      }
-      if (data['matched'] != true || items.isEmpty) {
-        _snack('No encontramos una ficha verificable para esa combinación. Podés completar los campos manualmente.');
-      } else {
-        // Completar automáticamente TODOS los campos verificados.
-        // El usuario no debe copiar texto ni abrir una ventana para aceptar la ficha.
-        final verified = <String, dynamic>{};
-        final evidence = <String, String>{};
-        for (final suggestion in items) {
-          final text = suggestion.ctl.text.trim();
-          final value = _numericKeys.contains(suggestion.key) ? int.tryParse(text) : text;
-          if (value == null || text.isEmpty) continue;
-          verified[suggestion.key] = value;
-          evidence[suggestion.key] = suggestion.evidence;
-          suggestion.ctl.dispose();
-        }
-        setState(() {
-          if (_name.text.trim().isEmpty) _name.text = variety;
-          if (verified['species'] != null) _species.text = '${verified['species']}';
-          _info = {
-            'fields': verified,
-            'evidence': evidence,
-            'source': 'Búsqueda web con Google Search',
-            'sources': sources,
-            'searched_at': data['searched_at'] ?? DateTime.now().toUtc().toIso8601String(),
-          };
-        });
-        _snack('Ficha encontrada: se completaron ${verified.length} características verificadas.');
-      }
-    } on FunctionException catch (e, stack) {
-      debugPrint('extract-variety (Supabase): ${e.toString()}');
-      debugPrintStack(stackTrace: stack);
-      final d = e.details;
-      String detail = '';
-      if (d is Map) {
-        detail = '${d['error'] ?? d['message'] ?? ''}';
-      } else if (d is String) {
-        // No mostrar respuestas HTML ni tokens; solo los mensajes JSON.
-        try {
-          final parsed = jsonDecode(d);
-          if (parsed is Map) detail = '${parsed['error'] ?? parsed['message'] ?? ''}';
-        } catch (_) {}
-      }
-      final status = e.status;
-      final message = detail.isNotEmpty
-          ? detail
-          : status == 401 || status == 403
-              ? 'Acceso rechazado por Supabase ($status). Revisar sesión y verificación JWT de Edge Functions.'
-              : status == 404
-                  ? 'La función extract-variety no está publicada en este proyecto (404).'
-                  : status == 429
-                      ? 'La búsqueda alcanzó el límite de solicitudes (429).'
-                      : 'La función no respondió correctamente (HTTP $status: ${e.reasonPhrase}).';
-      _snack(message);
-    } catch (e, stack) {
-      debugPrint('extract-variety (Flutter): $e');
-      debugPrintStack(stackTrace: stack);
-      final cause = e is FormatException
-          ? 'La respuesta de Supabase no tiene el formato esperado: ${e.message}'
-          : 'Error de conexión o lectura: ${e.runtimeType}. Revisá los registros de Supabase.';
-      _snack(cause);
-    } finally {
-      if (mounted) setState(() => _searching = false);
-    }
-  }
-
+class _Wizard extends ConsumerState<PlantFormPage> {
+  final name=TextEditingController(),variety=TextEditingController(),bank=TextEditingController();
+  final brandFilter=TextEditingController(),productFilter=TextEditingController();
+  DateTime? sprout;
+  int step=0,phase=0,power=150,lightHours=18,sunHours=7;
+  String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
+  bool busy=false,researching=false;
+  final chosenBrands=<String>{},choices=<String>{};
+  List<Product> approved=[];
+  List<String> savedVarieties=[],savedBanks=[];
+  Map<String,dynamic>? varietyInfo;
+  String lookup='';
+  Timer? debounce;
   @override
-  void dispose() {
-    _lookupTimer?.cancel();
-    for (final ctl in [_name, _species, _variety, _seedBank, _desc, _place]) {
-      ctl.dispose();
+  void initState(){super.initState();load();}
+  Future<void> load()async{
+    try{
+      final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
+      final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(500);
+      if(!mounted)return;
+      setState((){
+        approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
+        savedVarieties=[for(final r in g)r['variety'] as String];
+        savedBanks=[for(final r in g)r['bank'] as String];
+      });
+    }catch(_){ /* Migración pendiente: mostrar catálogo local. */ }
+  }
+  List<Product> get products {
+    final map=<String,Product>{for(final p in sample)p.key:p};
+    for(final p in approved){map[p.key]=p;}
+    return map.values.toList();
+  }
+  void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
+  void changed(String _){
+    debounce?.cancel();
+    varietyInfo=null;lookup='';
+    if(bank.text.trim().length>1&&variety.text.trim().length>1){
+      debounce=Timer(const Duration(milliseconds:1600),research);
     }
+  }
+  Future<void> research()async{
+    final b=bank.text.trim(),v=variety.text.trim();
+    if(!mounted||researching||b.length<2||v.length<2)return;
+    setState((){researching=true;lookup='Consultando genética...';});
+    try{
+      final prior=await db.from('genetics_catalog').select('characteristics,sources').eq('bank',b).eq('variety',v).eq('status','approved').maybeSingle();
+      Map<String,dynamic>? found;
+      if(prior!=null){
+        found={'fields':prior['characteristics'],'sources':prior['sources'],'source':'Biblioteca global aprobada'};
+      }else{
+        final response=await db.functions.invoke('extract-variety',body:{'bank':b,'variety':v});
+        final dynamic decoded=response.data is String?jsonDecode(response.data as String):response.data;
+        if(decoded is Map&&decoded['matched']==true){
+          final foundFields=<String,dynamic>{};
+          final raw=Map<String,dynamic>.from(decoded['fields'] as Map? ?? {});
+          for(final item in raw.entries){
+            if(item.value is Map&&item.value['value']!=null){foundFields[item.key]=item.value['value'];}
+          }
+          if(foundFields.isNotEmpty){
+            found={'fields':foundFields,'sources':decoded['sources']??[],'source':'Pendiente de revisión'};
+          }
+        }
+      }
+      if(!mounted||b!=bank.text.trim()||v!=variety.text.trim())return;
+      setState((){
+        varietyInfo=found;
+        lookup=found==null?'No hay ficha verificada. Podés continuar.':'Ficha genética encontrada.';
+      });
+    }catch(_){if(mounted)setState(()=>lookup='Búsqueda no disponible. Podés continuar.');}
+    finally{if(mounted)setState(()=>researching=false);}
+  }
+  Widget suggestion(String title,TextEditingController ctl,List<String> suggestions){
+    final q=ctl.text.toLowerCase();
+    final matches=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).take(7);
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      TextField(controller:ctl,onChanged:(v){setState((){});changed(v);},
+        decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
+      SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
+        for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
+          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){});changed(item);})),
+      ])),
+    ]);
+  }
+  Widget identity()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('Identificá tu planta',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
+    const SizedBox(height:14),
+    TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre de la planta *',border:OutlineInputBorder())),
+    const SizedBox(height:14),
+    suggestion('Genética / variedad *',variety,[...genetics,...savedVarieties]),
+    const SizedBox(height:8),
+    suggestion('Banco de semillas *',bank,[...banks,...savedBanks]),
+    if(researching)const LinearProgressIndicator(),
+    if(lookup.isNotEmpty)Text(lookup),
+    ListTile(title:const Text('Fecha de brote *'),
+      subtitle:Text(sprout==null?'Seleccionar fecha':DateFormat('dd/MM/yyyy').format(sprout!)),
+      trailing:const Icon(Icons.calendar_month),
+      onTap:()async{
+        final d=await showDatePicker(context:context,initialDate:sprout??DateTime.now(),firstDate:DateTime(2015),lastDate:DateTime.now());
+        if(d!=null)setState(()=>sprout=d);
+      }),
+  ]);
+  Widget dropdown(String label,String value,Map<String,String> values,ValueChanged<String> change)=>
+    DropdownButtonFormField<String>(value:value,isExpanded:true,decoration:InputDecoration(labelText:label),
+      items:[for(final e in values.entries)DropdownMenuItem(value:e.key,child:Text(e.value,overflow:TextOverflow.ellipsis))],
+      onChanged:(v){if(v!=null)setState(()=>change(v));});
+  Widget environmentPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('Tipo y ambiente',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
+    dropdown('Floración',flowering,{'unknown':'Por determinar','auto':'Autofloreciente','photo':'Fotoperiódica'},(v)=>flowering=v),
+    dropdown('Tipo de semilla',seed,{'unknown':'Por determinar','feminized':'Feminizada','regular':'Regular'},(v)=>seed=v),
+    dropdown('Duración estimada',duration,{'auto':'Según la genética','3':'3 meses','5':'5 meses','9':'9 meses'},(v)=>duration=v),
+    const SizedBox(height:12),
+    SegmentedButton<String>(segments:const [ButtonSegment(value:'indoor',label:Text('Interior')),
+      ButtonSegment(value:'outdoor',label:Text('Exterior'))],selected:{environment},
+      onSelectionChanged:(s)=>setState(()=>environment=s.first)),
+    const SizedBox(height:12),
+    if(environment=='indoor')...[
+      dropdown('Tipo de foco',lamp,lampTypes,(v)=>lamp=v),
+      DropdownButtonFormField<int>(value:power,decoration:const InputDecoration(labelText:'Potencia'),
+        items:[for(final w in wattages)DropdownMenuItem(value:w,child:Text('$w W'))],
+        onChanged:(v){if(v!=null)setState(()=>power=v);}),
+      DropdownButtonFormField<int>(value:lightHours,decoration:const InputDecoration(labelText:'Horas de luz al día'),
+        items:[for(final h in [12,14,16,18,20,22,24])DropdownMenuItem(value:h,child:Text('$h h luz / '+(24-h).toString()+' h oscuridad'))],
+        onChanged:(v){if(v!=null)setState(()=>lightHours=v);}),
+    ]else
+      DropdownButtonFormField<int>(value:sunHours,decoration:const InputDecoration(labelText:'Horas aproximadas de sol directo'),
+        items:[for(var h=0;h<=14;h++)DropdownMenuItem(value:h,child:Text('$h horas por día'))],
+        onChanged:(v){if(v!=null)setState(()=>sunHours=v);}),
+  ]);
+  Widget fertilizerPage(){
+    final current=stages.keys.elementAt(phase);
+    final filter=productFilter.text.toLowerCase();
+    final available=products.where((p)=>chosenBrands.contains(p.brand)&&p.phases.contains(current)&&p.name.toLowerCase().contains(filter)).toList();
+    final allBrands={...brands,...products.map((p)=>p.brand)};
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const Text('Elegí tus fertilizantes',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+      dropdown('Modalidad',mode,{'mixed':'Productos de distintas marcas','same':'Productos de una marca','later':'Configurar más adelante'},(v){mode=v;if(v=='same'&&chosenBrands.length>1){final first=chosenBrands.first;chosenBrands..clear()..add(first);}}),
+      if(mode!='later')...[
+        TextField(controller:brandFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Buscar marca',prefixIcon:Icon(Icons.search))),
+        SizedBox(height:120,child:ListView(children:[
+          for(final b in allBrands.where((v)=>v.toLowerCase().contains(brandFilter.text.toLowerCase())))
+            CheckboxListTile(dense:true,title:Text(b),value:chosenBrands.contains(b),
+              onChanged:(v)=>setState((){
+                if(v==true){if(mode=='same')chosenBrands.clear();chosenBrands.add(b);}
+                else{chosenBrands.remove(b);}
+              })),
+        ])),
+        const SizedBox(height:10),
+        Wrap(spacing:5,children:[
+          for(var i=0;i<3;i++)ChoiceChip(label:Text(stages.values.elementAt(i)),
+            selected:phase==i,onSelected:(_)=>setState((){phase=i;productFilter.clear();})),
+        ]),
+        TextField(controller:productFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Filtrar productos en esta etapa')),
+        if(chosenBrands.isEmpty)const Text('Seleccioná una o varias marcas.')
+        else if(available.isEmpty)const Text('No hay productos registrados para esta etapa.')
+        else for(final b in chosenBrands)...[
+          if(available.any((p)=>p.brand==b))Padding(padding:const EdgeInsets.only(top:12),
+            child:Text(b,style:const TextStyle(fontWeight:FontWeight.bold))),
+          for(final p in available.where((p)=>p.brand==b))
+            CheckboxListTile(dense:true,title:Text(p.name),
+              subtitle:Text(p.catalogId==null?'Clasificación inicial por revisar':'Ficha global aprobada'),
+              value:choices.contains(current+'|'+p.key),
+              onChanged:(v)=>setState((){
+                final key=current+'|'+p.key;
+                if(v==true){choices.add(key);}else{choices.remove(key);}
+              })),
+        ],
+        Row(children:[
+          if(phase>0)TextButton(onPressed:()=>setState(()=>phase--),child:const Text('Anterior etapa')),
+          const Spacer(),
+          if(phase<2)TextButton(onPressed:()=>setState(()=>phase++),child:const Text('Siguiente etapa')),
+        ]),
+        const Text('Las etapas iniciales son orientativas; las fichas globales requieren aprobación. No se asignan dosis.',style:TextStyle(fontSize:12)),
+      ],
+    ]);
+  }
+  Widget summary()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const Text('Revisar y crear',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+    Text('Planta: '+name.text.trim()),Text('Genética: '+variety.text.trim()),Text('Banco: '+bank.text.trim()),
+    Text('Brote: '+(sprout==null?'—':DateFormat('dd/MM/yyyy').format(sprout!))),
+    Text(environment=='indoor'?'Interior · '+(lampTypes[lamp]??'')+' · $power W · $lightHours h':'Exterior · $sunHours h de sol directo'),
+    const Divider(height:18),
+    const Text('Fertilizantes',style:TextStyle(fontWeight:FontWeight.bold)),
+    if(mode=='later')const Text('Configurar más adelante'),
+    if(mode!='later')for(final e in stages.entries)...[
+      Text(e.value,style:const TextStyle(fontWeight:FontWeight.w600)),
+      Text(choices.where((v)=>v.startsWith(e.key+'|')).map((v)=>v.substring(e.key.length+1).replaceAll('|',' — ')).join(', ')),
+      const SizedBox(height:8),
+    ],
+  ]);
+  Future<void> save()async{
+    if(busy)return;
+    setState(()=>busy=true);
+    try{
+      final ws=ref.read(currentWorkspaceProvider).valueOrNull;
+      if(ws==null||!canEdit(ws))throw StateError('Permisos insuficientes.');
+      final loc=ref.read(defaultLocationProvider).valueOrNull;
+      final row=await db.from('plants').insert({
+        'workspace_id':ws['id'],'name':name.text.trim(),'variety':variety.text.trim(),
+        'seed_bank':bank.text.trim(),'sprout_date':isoDay(sprout!),
+        'environment':environment,'weather_location_id':loc?['id'],
+        'created_by':db.auth.currentUser!.id,'flowering_type':flowering,
+        'seed_category':seed,'cycle_months':int.tryParse(duration),
+        'lighting_config':environment=='indoor'
+          ?{'kind':lamp,'watts':power,'light_hours':lightHours}
+          :{'direct_sun_hours':sunHours},
+        'variety_info':varietyInfo,
+      }).select('id').single();
+      if(mode!='later'&&choices.isNotEmpty){
+        final items=<Map<String,dynamic>>[];
+        for(final choice in choices){
+          final i=choice.indexOf('|');
+          final stage=choice.substring(0,i);
+          final key=choice.substring(i+1);
+          final matches=products.where((p)=>p.key==key);
+          if(matches.isEmpty)continue;
+          final p=matches.first;
+          items.add({'plant_id':row['id'],'catalog_id':p.catalogId,
+            'brand':p.brand,'product_name':p.name,'stage':stage});
+        }
+        if(items.isNotEmpty)await db.from('plant_fertilizer_choices').insert(items);
+      }
+      if(varietyInfo!=null&&varietyInfo!['source']!='Biblioteca global aprobada'){
+        try{
+          await db.from('genetics_catalog').insert({
+            'bank':bank.text.trim(),'variety':variety.text.trim(),
+            'characteristics':varietyInfo!['fields']??{},'sources':varietyInfo!['sources']??[],
+            'status':'pending','submitted_by':db.auth.currentUser!.id,
+          });
+        }catch(_){ /* La genética puede tener ya una propuesta pendiente. */ }
+      }
+      if(mounted)context.go('/plants');
+    }catch(e){tell('No se pudo guardar: '+friendlyError(e));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  void next(){
+    if(step==0&&(name.text.trim().isEmpty||variety.text.trim().isEmpty||bank.text.trim().isEmpty||sprout==null)){
+      tell('Completá nombre, genética, banco y brote.');return;
+    }
+    setState(()=>step++);
+  }
+  @override
+  void dispose(){
+    debounce?.cancel();
+    for(final c in [name,variety,bank,brandFilter,productFilter]){c.dispose();}
     super.dispose();
   }
-
-  Future<void> _review(List<_Suggestion> items, List<String> dropped) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Revisá lo encontrado'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView(shrinkWrap: true, children: [
-              const Text('Datos encontrados automáticamente en fuentes web. Podés corregir o descartar cada dato antes de guardar la planta.',
-                  style: TextStyle(fontSize: 12)),
-              for (final s in items) ...[
-                const Divider(height: 20),
-                Row(children: [
-                  Checkbox(value: s.use, onChanged: (v) => setD(() => s.use = v ?? false)),
-                  Expanded(child: Text(_labels[s.key] ?? s.key, style: const TextStyle(fontWeight: FontWeight.w700))),
-                ]),
-                TextField(
-                  controller: s.ctl,
-                  enabled: s.use,
-                  keyboardType: _numericKeys.contains(s.key) ? TextInputType.number : TextInputType.text,
-                  decoration: const InputDecoration(isDense: true),
-                ),
-                const SizedBox(height: 4),
-                Text('Texto de origen: «${s.evidence}»', style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic)),
-              ],
-              if (_sources.isNotEmpty) ...[
-                const Divider(height: 20),
-                const Text('Fuentes encontradas (abrí y comprobá antes de confirmar):',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                for (final source in _sources)
-                  TextButton.icon(
-                    icon: const Icon(Icons.open_in_new, size: 15),
-                    label: Text(source['title'] ?? 'Fuente web'),
-                    onPressed: () async {
-                      final link = Uri.tryParse(source['url'] ?? '');
-                      if (link != null && (link.scheme == 'http' || link.scheme == 'https')) {
-                        await launchUrl(link, mode: LaunchMode.externalApplication);
-                      }
-                    },
-                  ),
-              ],
-              if (dropped.isNotEmpty) ...[
-                const Divider(height: 20),
-                Text('Se descartaron ${dropped.length} dato(s) que la IA no pudo respaldar con el texto.', style: const TextStyle(fontSize: 11)),
-              ],
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Usar estos datos')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-
-    final fields = <String, dynamic>{};
-    final evidence = <String, String>{};
-    for (final s in items.where((s) => s.use)) {
-      final raw = s.ctl.text.trim();
-      if (raw.isEmpty) continue;
-      final dynamic v = _numericKeys.contains(s.key) ? int.tryParse(raw) : raw;
-      if (v == null) continue;
-      fields[s.key] = v;
-      evidence[s.key] = s.evidence;
-    }
-    if (fields.isEmpty) return;
-    setState(() {
-      if (fields['species'] != null && _species.text.trim().isEmpty) _species.text = '${fields['species']}';
-      if (fields['variety_name'] != null && _variety.text.trim().isEmpty) _variety.text = '${fields['variety_name']}';
-      _info = {
-        'fields': fields,
-        'evidence': evidence,
-        'source': 'Búsqueda web con Google Search',
-        'sources': _sources,
-        'searched_at': DateTime.now().toUtc().toIso8601String(),
-        'confirmed_at': DateTime.now().toUtc().toIso8601String(),
-      };
-    });
-  }
-
-  Widget _infoCard() {
-    final f = Map<String, dynamic>.from(_info!['fields'] as Map);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.fact_check_rounded, size: 18),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('Ficha encontrada automáticamente', style: TextStyle(fontWeight: FontWeight.w700))),
-            TextButton(onPressed: () async {
-              final fields = Map<String, dynamic>.from(_info!['fields'] as Map);
-              final evidence = Map<String, dynamic>.from(_info!['evidence'] as Map);
-              await _review([
-                for (final entry in fields.entries)
-                  _Suggestion(entry.key, '${entry.value}', '${evidence[entry.key] ?? ''}')
-              ], const []);
-            }, child: const Text('Editar')),
-            TextButton(onPressed: () => setState(() => _info = null), child: const Text('Quitar')),
-          ]),
-          for (final e in f.entries) Text('• ${_labels[e.key] ?? e.key}: ${e.value}'),
-          if (_sources.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text('Fuentes:', style: TextStyle(fontWeight: FontWeight.bold)),
-            for (final source in _sources)
-              TextButton.icon(
-                icon: const Icon(Icons.open_in_new, size: 14),
-                label: Text(source['title'] ?? 'Consultar fuente'),
-                onPressed: () async {
-                  final uri = Uri.tryParse(source['url'] ?? '');
-                  if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
-          ],
-        ]),
-      ),
-    );
-  }
-
-  // ───────────── Guardar ─────────────
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    if (_sprout == null) {
-      _snack('La fecha de brote es obligatoria.');
-      return;
-    }
-    if (_germ != null && _germ!.isAfter(_sprout!)) {
-      _snack('La germinación no puede ser posterior al brote.');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final ws = ref.read(currentWorkspaceProvider).valueOrNull!;
-      final loc = ref.read(defaultLocationProvider).valueOrNull;
-      await db.from('plants').insert({
-        'workspace_id': ws['id'],
-        'name': _name.text.trim(),
-        'species': _nullIfEmpty(_species.text),
-        'variety': _nullIfEmpty(_variety.text),
-        'seed_bank': _nullIfEmpty(_seedBank.text),
-        'variety_info': _info,
-        'description': _nullIfEmpty(_desc.text),
-        'sprout_date': isoDay(_sprout!),
-        'germination_date': _germ == null ? null : isoDay(_germ!),
-        'environment': _env,
-        'place_label': _nullIfEmpty(_place.text),
-        'weather_location_id': loc?['id'],
-        'created_by': db.auth.currentUser!.id,
-      });
-    } catch (e) {
-      if (mounted) {
-        final msg = friendlyError(e);
-        final technical = e.toString().split('\n').first;
-        // Si el error es genérico se agrega el detalle técnico para poder diagnosticarlo.
-        _snack(msg.startsWith('Ocurrió') ? '$msg (${technical.length > 140 ? technical.substring(0, 140) : technical})' : msg);
-        setState(() => _busy = false);
-      }
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/plants');
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final fmt = DateFormat('d/M/yyyy');
-    final tile = Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.2);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Nueva planta')),
-      body: Form(
-        key: _form,
-        child: ListView(padding: const EdgeInsets.all(20), children: [
-          TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Nombre *'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Ingresá un nombre' : null),
-          const SizedBox(height: 20),
-          const Text('Semilla y variedad', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 10),
-          TextFormField(controller: _variety, onChanged: _queueLookup, decoration: const InputDecoration(labelText: 'Variedad (ej. Mandarino XXL)')),
-          const SizedBox(height: 12),
-          TextFormField(controller: _seedBank, onChanged: _queueLookup, decoration: const InputDecoration(labelText: 'Banco de semillas')),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy || _searching ? null : () => _lookupVariety(force: true),
-            icon: const Icon(Icons.auto_awesome_rounded),
-            label: Text(_searching ? 'Buscando fuentes...' : 'Buscar características automáticamente'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Escribí banco y variedad: la búsqueda es interna y completa automáticamente todos los datos que pueda verificar. No hay que pegar textos ni visitar sitios externos.', style: TextStyle(fontSize: 12)),
-          ),
-          if (_info != null) ...[const SizedBox(height: 10), _infoCard()],
-          const SizedBox(height: 12),
-          TextFormField(controller: _species, decoration: const InputDecoration(labelText: 'Especie')),
-          const SizedBox(height: 12),
-          TextFormField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'Descripción')),
-          const SizedBox(height: 20),
-          ListTile(
-              tileColor: tile,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              title: const Text('Fecha de brote *'),
-              subtitle: const Text('Referencia para calcular edad y semanas'),
-              trailing: Text(_sprout == null ? 'Elegir' : fmt.format(_sprout!)),
-              onTap: () async {
-                final d = await _pick(_sprout);
-                if (d != null) setState(() => _sprout = d);
-              }),
-          const SizedBox(height: 8),
-          ListTile(
-              tileColor: tile,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              title: const Text('Fecha de germinación'),
-              subtitle: const Text('Opcional'),
-              trailing: Text(_germ == null ? 'Elegir' : fmt.format(_germ!)),
-              onTap: () async {
-                final d = await _pick(_germ);
-                if (d != null) setState(() => _germ = d);
-              }),
-          const SizedBox(height: 12),
-          SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'indoor', label: Text('Interior'), icon: Icon(Icons.home_outlined)),
-                ButtonSegment(value: 'outdoor', label: Text('Exterior'), icon: Icon(Icons.wb_sunny_outlined)),
-              ],
-              selected: {_env},
-              onSelectionChanged: (s) => setState(() => _env = s.first)),
-          const SizedBox(height: 12),
-          TextFormField(controller: _place, decoration: const InputDecoration(labelText: 'Ubicación (ej. balcón, carpa 1)')),
-          const SizedBox(height: 24),
-          FilledButton(
-              onPressed: _busy ? null : _save,
-              child: _busy ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Guardar planta')),
+  Widget build(BuildContext context){
+    final pages=[identity(),environmentPage(),fertilizerPage(),summary()];
+    return Scaffold(appBar:AppBar(title:const Text('Nueva planta')),
+      body:ListView(padding:const EdgeInsets.all(18),children:[
+        Text('Paso '+(step+1).toString()+' de 4',style:const TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        LinearProgressIndicator(value:(step+1)/4),
+        const SizedBox(height:18),
+        pages[step],
+        const SizedBox(height:24),
+        Row(children:[
+          if(step>0)OutlinedButton(onPressed:busy?null:()=>setState(()=>step--),child:const Text('Atrás')),
+          const Spacer(),
+          if(step<3)FilledButton(onPressed:busy?null:next,child:const Text('Continuar'))
+          else FilledButton(onPressed:busy?null:save,child:Text(busy?'Guardando...':'Crear planta')),
         ]),
-      ),
-    );
+      ]));
   }
 }
