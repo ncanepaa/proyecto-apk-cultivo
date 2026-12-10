@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import '../../core/data.dart';
+import 'offline_photo_queue.dart';
 
 class PhotoResult {
   final String photoId;
@@ -67,10 +67,6 @@ Future<PhotoResult?> addPhoto({
   if(height==null)return null;
   if(!height.isFinite || height<=0 || height>2000)throw StateError('Ingresá una altura válida en centímetros.');
 
-  final stamp=DateTime.now();
-  final path='${plant['workspace_id']}/${plant['id']}/${stamp.millisecondsSinceEpoch}_${_rid()}.jpg';
-  await db.storage.from('plant-photos').uploadBinary(path,bytes,
-    fileOptions:const FileOptions(contentType:'image/jpeg'));
 
   Json? snapshot;
   try {
@@ -80,21 +76,18 @@ Future<PhotoResult?> addPhoto({
         'observed_at,temperature_c,humidity_pct,precip_mm,wind_kmh,uv_index,source')
         .eq('location_id',loc).order('observed_at',ascending:false).limit(1);
       if(w.isNotEmpty)snapshot={...w.first,
-        'note':'Pronóstico/medición exterior; no representa el ambiente interior.'};
+        'note':'Datos exteriores; no corresponden a mediciones del interior.'};
     }
-  }catch(_){ /* El clima es opcional y no bloquea la foto. */ }
+  }catch(_){/* No bloquear el registro si no hay clima. */}
+  // Primero confirmar persistencia local; una falla de internet nunca borra la foto.
+  final id=await OfflinePhotoQueue.enqueue(
+    plant:plant,bytes:bytes,heightCm:height,weatherSnapshot:snapshot);
+  try{
+    await OfflinePhotoQueue.syncPending();
+    final found=await db.from('plant_photos').select('id').eq('id',id).maybeSingle();
+    if(found!=null)return PhotoResult(id,false,null);
+  }catch(_){/* Seguir con la copia local protegida. */}
+  return PhotoResult(id,false,
+    'Fotografía y altura guardadas en este dispositivo. Se sincronizarán cuando haya conexión.');
 
-  try {
-    final row=await db.from('plant_photos').insert({
-      'plant_id':plant['id'],'storage_path':path,'height_cm':height,
-      'uploaded_by':db.auth.currentUser!.id,'weather_snapshot':snapshot,
-    }).select('id').single();
-    // La IA puede ejecutarse únicamente por un proceso de backend con cupo gratuito.
-    // No se envían solicitudes de análisis desde la app.
-    return PhotoResult(row['id'] as String,false,null);
-  }catch(_){
-    // Si falla la escritura del registro, no dejar archivos huérfanos.
-    try {await db.storage.from('plant-photos').remove([path]);}catch(_){}
-    rethrow;
-  }
 }
