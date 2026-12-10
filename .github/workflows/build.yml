@@ -64,7 +64,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "Instalando NDK $NDK_VERSION (intento $attempt/3)"
             rm -rf "$SDK_ROOT/ndk/$NDK_VERSION" "$SDK_ROOT/.temp"
-            if yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"; then
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION" </dev/null; then
               if [ -f "$SDK_ROOT/ndk/$NDK_VERSION/source.properties" ]; then
                 echo "NDK $NDK_VERSION instalado correctamente"
                 break
