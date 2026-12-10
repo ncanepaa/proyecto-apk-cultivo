@@ -133,10 +133,7 @@ update plant_photos set deleted_at = now() where storage_path='p/3.jpg';
 select t.expect_count($$select 1 from plants p join plant_photos f on f.id = p.main_photo_id where p.id = current_setting('t.plant')::uuid and f.storage_path='p/2.jpg'$$, 1, 'al eliminar la última, vuelve la anterior');
 
 -- Las capturas nuevas deben incluir una altura positiva en centímetros.
-select t.expect_error($insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by)
-values (current_setting('t.plant')::uuid,'p/bad.jpg',now(),
-'cccccccc-0000-0000-0000-000000000003')$,
-'PHOTO_HEIGHT_REQUIRED','la foto sin altura debe rechazarse');
+select t.expect_error('insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by) values (current_setting(''t.plant'')::uuid,''p/bad.jpg'',now(),''cccccccc-0000-0000-0000-000000000003'')', 'PHOTO_HEIGHT_REQUIRED', 'la foto sin altura debe rechazarse');
 
 -- Recordatorio semanal permanece pendiente hasta registrar foto
 select t.as_service();
