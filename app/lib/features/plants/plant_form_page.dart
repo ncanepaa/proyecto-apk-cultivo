@@ -10,6 +10,7 @@ import '../weather/weather_card.dart';
 import 'photo_service.dart' show photoQualityIssue;
 import 'offline_photo_queue.dart';
 import 'guided_camera_page.dart';
+import 'offline_genetics_catalog.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=[
@@ -77,13 +78,17 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   int step=0,phase=0,power=150,lightHours=18,sunHours=7;
   String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
   bool busy=false;
+  bool showIdentityErrors=false;
+  String? catalogWarning;
   Uint8List? firstPhotoBytes;
   double? firstHeight;
   final chosenBrands=<String>{},choices=<String>{};
   List<Product> approved=[];
   final copiedProducts=<Product>[];
   String? copiedFrom;
-  final Map<String,List<String>> varietiesByBank={};
+  final Map<String,List<String>> varietiesByBank={
+    for(final e in offlineGeneticsByBank.entries)e.key:[...e.value],
+  };
   List<String> savedBanks=[];
   final Map<String,String> bankOrigins={};
   final Set<String> pendingBanks={};
@@ -91,35 +96,48 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
+    // La ausencia de una tabla opcional no debe bloquear las variedades.
+    final uid=db.auth.currentUser?.id;
+    if(uid==null)return;
     try{
-      final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
-      final uid=db.auth.currentUser!.id;
-      final g=await db.from('genetics_catalog').select('bank,variety,status')
-        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
-      final seedBanks=await db.from('seed_bank_catalog').select('name,origin_country,status')
-        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
-      if(!mounted)return;
-      setState((){
-        approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
-        varietiesByBank.clear();
-        pendingVarieties.clear();
+      final p=await db.from('fertilizer_catalog')
+        .select('id,brand,name,stages').eq('status','approved').limit(1000);
+      if(mounted)setState(()=>approved=[
+        for(final r in p)Product(r['brand'] as String,r['name'] as String,
+          List<String>.from(r['stages'] as List),r['id'] as String),
+      ]);
+    }catch(_){ /* Mantener fertilizantes locales. */ }
+    try{
+      final g=await db.from('genetics_catalog')
+        .select('bank,variety,status').or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
+      if(mounted)setState((){
         for(final r in g){
-          final bankName=r['bank'] as String;
-          final varietyName=r['variety'] as String;
-          varietiesByBank.putIfAbsent(bankName,()=>[]).add(varietyName);
-          if(r['status']!='approved'){
-            pendingVarieties.add('${bankName.toLowerCase()}|${varietyName.toLowerCase()}');
-          }
+          final b=r['bank'] as String, v=r['variety'] as String;
+          final key=varietiesByBank.keys.firstWhere(
+            (k)=>k.toLowerCase()==b.toLowerCase(),orElse:()=>b);
+          final values=varietiesByBank.putIfAbsent(key,()=>[]);
+          if(!values.any((x)=>x.toLowerCase()==v.toLowerCase()))values.add(v);
+          if(r['status']!='approved')pendingVarieties.add('${b.toLowerCase()}|${v.toLowerCase()}');
         }
-        bankOrigins.clear();pendingBanks.clear();
-        for(final r in seedBanks){
-          final bankName=r['name'] as String;
-          bankOrigins[bankName]=r['origin_country']?.toString()??'Otro país';
-          if(r['status']!='approved')pendingBanks.add(bankName.toLowerCase());
-        }
-        savedBanks=[...seedBanks.map((r)=>r['name'] as String),...g.map((r)=>r['bank'] as String)].toSet().toList()..sort();
+        savedBanks={...savedBanks,...g.map((r)=>r['bank'] as String)}.toList()..sort();
       });
-    }catch(_){ /* Migración pendiente: mostrar catálogo local. */ }
+    }catch(_){
+      if(mounted)setState(()=>catalogWarning='Mostrando variedades incluidas en la app. El catálogo en línea no está disponible.');
+    }
+    try{
+      final rows=await db.from('seed_bank_catalog')
+        .select('name,origin_country,status').or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
+      if(mounted)setState((){
+        for(final r in rows){
+          final b=r['name'] as String;
+          bankOrigins[b]=r['origin_country']?.toString()??'Otro país';
+          if(r['status']!='approved')pendingBanks.add(b.toLowerCase());
+        }
+        savedBanks={...savedBanks,...rows.map((r)=>r['name'] as String)}.toList()..sort();
+      });
+    }catch(_){
+      if(mounted)setState(()=>catalogWarning='Mostrando bancos y variedades incluidos en la app. El catálogo en línea no está disponible.');
+    }
   }
   List<Product> get products {
     final map=<String,Product>{for(final p in sample)p.key:p};
@@ -150,7 +168,8 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     final matches=options.take(7);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
-        decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
+        decoration:InputDecoration(labelText:title,border:const OutlineInputBorder(),
+          errorText:showIdentityErrors&&ctl.text.trim().isEmpty?'Campo obligatorio':null)),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
         for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
           child:ActionChip(label:Text(bankField
@@ -163,16 +182,18 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   Widget identity()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Identificá tu planta',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
     const SizedBox(height:14),
-    TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre de la planta *',border:OutlineInputBorder())),
+    TextField(controller:name,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:'Nombre de la planta *',border:const OutlineInputBorder(),errorText:showIdentityErrors&&name.text.trim().isEmpty?'Ingresá un nombre':null)),
     const SizedBox(height:14),
-    suggestion('Banco de semillas *',bank,[...banks,...savedBanks],bankField:true),
+    suggestion('Banco de semillas *',bank,[...banks,...offlineGeneticsByBank.keys,...savedBanks],bankField:true),
     const SizedBox(height:8),
     suggestion('Genética / variedad *',variety,varietiesByBank.entries
       .where((entry)=>entry.key.toLowerCase()==bank.text.trim().toLowerCase())
       .expand((entry)=>entry.value).toList()),
+    if(catalogWarning!=null)Padding(padding:const EdgeInsets.only(top:4,bottom:8),child:Text(catalogWarning!,style:const TextStyle(fontSize:12,color:Colors.orange))),
+    if(showIdentityErrors)Padding(padding:const EdgeInsets.only(top:8,bottom:8),child:Text(identityError()??'',style:TextStyle(color:Theme.of(context).colorScheme.error,fontWeight:FontWeight.w600))),
     const Padding(padding:EdgeInsets.only(top:4,bottom:8),
       child:Text('Elegí un banco y después su variedad. Si no aparecen, podés escribirlos: se solicitará su incorporación a la biblioteca global. No se hacen búsquedas con IA.',style:TextStyle(fontSize:12))),
-    ListTile(title:const Text('Fecha de brote *'),
+    ListTile(title:Text('Fecha de brote *',style:TextStyle(color:showIdentityErrors&&sprout==null?Theme.of(context).colorScheme.error:null)),
       subtitle:Text(sprout==null?'Seleccionar fecha':DateFormat('dd/MM/yyyy').format(sprout!)),
       trailing:const Icon(Icons.calendar_month),
       onTap:()async{
@@ -459,11 +480,21 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     }catch(e){tell('No se pudo guardar: '+friendlyError(e));}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  String? identityError(){
+    if(name.text.trim().isEmpty)return 'Ingresá el nombre de la planta.';
+    if(bank.text.trim().isEmpty)return 'Elegí o escribí el banco de semillas.';
+    if(variety.text.trim().isEmpty)return 'Elegí o escribí la genética / variedad.';
+    if(sprout==null)return 'Falta seleccionar la fecha de brote (tocá el calendario).';
+    return null;
+  }
   void next(){
-    if(step==0&&(name.text.trim().isEmpty||variety.text.trim().isEmpty||bank.text.trim().isEmpty||sprout==null)){
-      tell('Completá nombre, genética, banco y brote.');return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if(step==0){
+      final error=identityError();
+      setState(()=>showIdentityErrors=error!=null);
+      if(error!=null){tell(error);return;}
     }
-    setState(()=>step++);
+    if(step<3)setState(()=>step++);
   }
   @override
   void dispose(){
