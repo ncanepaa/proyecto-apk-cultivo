@@ -127,7 +127,7 @@ class CycleReportService {
       build:(context)=>content,
     ));
     final out=await pdf.save();
-    if(out.length>15_728_640)throw StateError(
+    if(out.length>15728640)throw StateError(
       'El PDF supera el límite de almacenamiento. No se cerró el cultivo.');
     return CycleReportDraft(out,activePhotos.length,plant['name'] as String);
   }
