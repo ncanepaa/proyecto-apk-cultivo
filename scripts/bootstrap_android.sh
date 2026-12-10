@@ -73,7 +73,7 @@ for main in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 src = manifest.read_text()
 if 'android.permission.USE_BIOMETRIC' not in src:
-    src = src.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\\n    <application', 1)
+    src = src.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application', 1)
 manifest.write_text(src)
 PY
 
@@ -84,7 +84,7 @@ p = Path("ios/Runner/Info.plist")
 if p.is_file():
     s = p.read_text()
     if "NSFaceIDUsageDescription" not in s:
-        s = s.replace("</dict>", "<key>NSFaceIDUsageDescription</key>\\n<string>Desbloquear Cultivo Control de manera segura.</string>\\n</dict>",1)
+        s = s.replace("</dict>", "<key>NSFaceIDUsageDescription</key>\n<string>Desbloquear Cultivo Control de manera segura.</string>\n</dict>",1)
         p.write_text(s)
 PY
 
