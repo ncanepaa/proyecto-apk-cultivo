@@ -1,5 +1,5 @@
 // POST { photo_id, trigger?: 'auto' | 'manual' }  — Análisis de salud vegetal sobre una fotografía real.
-import { handler, json, requireUser, serviceClient, HttpError, toBase64 } from '../_shared/http.ts';
+import { handler, json, requireCron, serviceClient, HttpError, toBase64 } from '../_shared/http.ts';
 import { structured, MODEL } from '../_shared/ai.ts';
 import { validateHealthAnalysis } from '../_shared/ai_schema.ts';
 import { createAlert, enforceQuota } from '../_shared/alerts.ts';
@@ -34,7 +34,8 @@ const TOOL = {
 };
 
 handler(async (req) => {
-  const { client, user } = await requireUser(req);
+  requireCron(req); // Sólo la tarea programada puede solicitar el análisis.
+  const sc=serviceClient();
   const { photo_id, trigger = 'auto' } = await req.json();
   if (!photo_id) throw new HttpError(400, 'Falta photo_id');
   if(trigger!=='auto') throw new HttpError(403,'Los análisis de IA manuales están deshabilitados.');
@@ -43,11 +44,10 @@ handler(async (req) => {
     throw new HttpError(503,'El análisis está pendiente hasta verificar la disponibilidad gratuita.');
 
   // RLS: si el usuario no pertenece al espacio, esta consulta no devuelve nada.
-  const { data: photo } = await client.from('plant_photos').select('*, plants(*)').eq('id', photo_id).is('deleted_at', null).maybeSingle();
+  const { data: photo } = await sc.from('plant_photos').select('*, plants(*)').eq('id', photo_id).is('deleted_at', null).maybeSingle();
   if (!photo) throw new HttpError(404, 'Fotografía no encontrada');
   const plant = photo.plants;
 
-  const sc = serviceClient();
   // No analizar dos veces la misma foto ni una planta más de una vez cada 7 días.
   const {data: existing,error: existingError}=await sc.from('ai_analysis').select('id,photo_id,created_at')
     .eq('plant_id',plant.id).order('created_at',{ascending:false}).limit(1);
@@ -63,7 +63,7 @@ handler(async (req) => {
     throw new HttpError(503,'No están configurados los límites gratuitos.');
   const [globalQ,userQ]=await Promise.all([
     sc.from('ai_analysis').select('id',{count:'exact',head:true}).gte('created_at',since),
-    sc.from('ai_analysis').select('id',{count:'exact',head:true}).eq('requested_by',user.id).gte('created_at',since),
+    sc.from('ai_analysis').select('id',{count:'exact',head:true}).eq('requested_by',photo.uploaded_by).gte('created_at',since),
   ]);
   if(globalQ.error||userQ.error)throw new HttpError(503,'No se pudo verificar el cupo gratuito.');
   if((globalQ.count??globalLimit)>=globalLimit||(userQ.count??userLimit)>=userLimit)
@@ -105,9 +105,12 @@ handler(async (req) => {
   const { data: row, error } = await sc.from('ai_analysis').insert({
     plant_id: plant.id, photo_id, state: a.state, summary: a.summary, importance: a.importance, uncertainty: a.uncertainty,
     historical_comparison: a.historical_comparison, info_requested: a.info_requested, weather_context: photo.weather_snapshot,
-    model: r.model || MODEL(), trigger, requested_by: user.id }).select().single();
+    model: r.model || MODEL(), trigger, requested_by: photo.uploaded_by }).select().single();
   if (error) throw error;
   if (a.findings.length) await sc.from('ai_findings').insert(a.findings.map((f) => ({ ...f, analysis_id: row.id })));
+
+  await sc.from('photo_analysis_jobs').update({status:'done',finished_at:new Date().toISOString(),last_error:null})
+    .eq('photo_id',photo_id);
 
   if (a.state === 'orange' || a.state === 'red') {
     await createAlert(sc, { workspace_id: plant.workspace_id, plant_id: plant.id, type: 'ai_anomaly',
