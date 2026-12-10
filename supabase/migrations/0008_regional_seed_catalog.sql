@@ -29,7 +29,6 @@ values
   ('Billy Seeds','Argentina','https://mercadodesemillas.com/bancos','approved'),
   ('SE+','Argentina','https://mercadodesemillas.com/bancos','approved'),
   ('Colección MDS','Argentina','https://mercadodesemillas.com/bancos','approved'),
-  ('Green House Argentina','Argentina','https://mercadodesemillas.com/bancos','approved'),
   ('El Chaman Seeds','Argentina','https://mercadodesemillas.com/bancos','approved'),
   ('BSF Seeds','Chile','https://www.bsfseeds.cl/','approved'),
   ('Seeds Chile','Chile','https://www.bsfseeds.cl/','approved'),
@@ -127,4 +126,39 @@ values
   ('Royal Queen Seeds','Royal Cheese (Fast Flowering)',jsonb_build_array(jsonb_build_object('url','https://www.royalqueenseeds.com/100-low-stock-seeds','title','Catálogo público')),'approved'),
   ('Royal Queen Seeds','Pink Gorilla',jsonb_build_array(jsonb_build_object('url','https://www.royalqueenseeds.com/100-low-stock-seeds','title','Catálogo público')),'approved'),
   ('Royal Queen Seeds','Royal Gorilla',jsonb_build_array(jsonb_build_object('url','https://www.royalqueenseeds.com/','title','Catálogo público')),'approved')
+on conflict (bank,variety) do nothing;
+
+-- Productores y bancos uruguayos adicionales; algunos son viveros o biobancos, no bancos minoristas.
+insert into public.seed_bank_catalog (name,origin_country,source_url,status)
+values
+  ('Genetics BioBanking','Uruguay','https://www.forbesuruguay.com/negocios/vio-vacio-ley-cannabis-armo-empresa-cero-n85128','approved'),
+  ('Innvita','Uruguay','https://uy.linkedin.com/company/innvitanursery','approved'),
+  ('Ananda Pampa','Uruguay','https://www.uruguayxxi.gub.uy/es/catalogo-compradores/cannabis/','approved'),
+  ('GrowIn Uruguay','Uruguay','https://www.growin.uy/','approved')
+on conflict do nothing;
+
+insert into public.genetics_catalog (bank,variety,sources,status)
+values
+  ('ClonIn Uruguay','Lemon Walker (URUlemon1)',jsonb_build_array(jsonb_build_object('url','https://www.clonin.uy/category/all-products','title','Catálogo público')),'approved'),
+  ('Dutch Passion','Auto Orange Bud',jsonb_build_array(jsonb_build_object('url','https://dutch-passion.com/es/semillas-de-cannabis-de-exterior','title','Catálogo público')),'approved'),
+  ('Dutch Passion','Auto Blueberry',jsonb_build_array(jsonb_build_object('url','https://dutch-passion.com/es/semillas-de-cannabis-de-exterior','title','Catálogo público')),'approved'),
+  ('Dutch Passion','Auto Mazar',jsonb_build_array(jsonb_build_object('url','https://dutch-passion.com/es/semillas-de-cannabis-de-exterior','title','Catálogo público')),'approved'),
+  ('Dutch Passion','Auto Ultimate',jsonb_build_array(jsonb_build_object('url','https://dutch-passion.com/es/semillas-de-cannabis-de-exterior','title','Catálogo público')),'approved'),
+  ('Fast Buds','Gorilla Cookies Auto',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/bestseller-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Fast Buds','Strawberry Gorilla Auto',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/bestseller-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Fast Buds','Lemon Cherry Cookies Auto',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/bestseller-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Fast Buds','Purple Lemonade Auto',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/es/seeds/purple-lemonade','title','Catálogo público')),'approved'),
+  ('Fast Buds','Guava Auto RF3',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/rf3-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Fast Buds','Strawberry Gorilla Auto RF3',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/rf3-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Fast Buds','Purple Lemonade Auto RF3',jsonb_build_array(jsonb_build_object('url','https://2fast4buds.com/seeds/rf3-trial-pack-auto','title','Catálogo público')),'approved'),
+  ('Sensi Seeds','Jack Herer',jsonb_build_array(jsonb_build_object('url','https://sensiseeds.com/es/semillas-de-cannabis/sensi-seeds','title','Catálogo público')),'approved'),
+  ('Sensi Seeds','Skunk #1',jsonb_build_array(jsonb_build_object('url','https://sensiseeds.com/es/semillas-de-cannabis/sensi-seeds','title','Catálogo público')),'approved'),
+  ('Sensi Seeds','Northern Lights',jsonb_build_array(jsonb_build_object('url','https://sensiseeds.com/es/ganadoras-de-copas','title','Catálogo público')),'approved'),
+  ('Sensi Seeds','Northern Lights #5 x Haze',jsonb_build_array(jsonb_build_object('url','https://sensiseeds.com/es/semillas-de-cannabis/sensi-seeds','title','Catálogo público')),'approved'),
+  ('Sensi Seeds','Skunk #1 Automatic',jsonb_build_array(jsonb_build_object('url','https://sensiseeds.com/es/semillas-de-cannabis/sensi-seeds','title','Catálogo público')),'approved'),
+  ('Green House Seed Co.','Super Lemon Haze',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved'),
+  ('Green House Seed Co.','White Widow',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved'),
+  ('Green House Seed Co.','White Rhino',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved'),
+  ('Green House Seed Co.','King''s Juice Auto',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved'),
+  ('Green House Seed Co.','Super Lemon Haze Auto CBD',jsonb_build_array(jsonb_build_object('url','https://shop.greenhouseseeds.nl/es/strains-list/','title','Catálogo público')),'approved')
 on conflict (bank,variety) do nothing;
