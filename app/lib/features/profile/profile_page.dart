@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/data.dart';
 import '../../core/app_lock.dart';
+import 'purchase_reminders_section.dart';
 import '../plants/offline_photo_queue.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
@@ -136,6 +137,8 @@ class _ProfileState extends ConsumerState<ProfilePage> {
             },child:Text(saving?'Guardando...':'Guardar preferencias')),
           ]);
         }),
+        const Divider(height:32),
+        const PurchaseRemindersSection(),
         const Divider(height:32),
         if(user!=null)FutureBuilder<bool>(
           future:DeviceLockSettings.enabled(user.id),
