@@ -35,7 +35,7 @@ class DeviceLockGate extends StatefulWidget {
   State<DeviceLockGate> createState()=>_DeviceLockGateState();
 }
 class _DeviceLockGateState extends State<DeviceLockGate> with WidgetsBindingObserver {
-  bool locked=false,checking=false;
+  bool locked=true,checking=false;
   StreamSubscription<AuthState>? authSubscription;
   @override
   void initState(){
