@@ -130,7 +130,17 @@ class _S extends ConsumerState<PlantDetailPage> {
         if (editor) PopupMenuButton<String>(onSelected: (v) async {
           final archived = plant['archived_at'] != null;
           try {
-            if (v == 'archive') await db.from('plants').update({'archived_at': archived ? null : DateTime.now().toUtc().toIso8601String()}).eq('id', plant['id']);
+            if(v=='archive' && !archived){
+              final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('Registrar corte'),
+                content:const Text('La planta pasará a Poscosecha y liberará su espacio activo. El historial permanecerá disponible.'),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmar corte'))]));
+              if(yes==true)await db.from('plants').update({
+                'archived_at':DateTime.now().toUtc().toIso8601String(),
+                'postharvest_stage':'manicure',
+              }).eq('id',plant['id']);
+            }
             if (v == 'delete') {
               final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: const Text('¿Eliminar planta?'), content: const Text('Se oculta de la app y un administrador puede recuperarla.'),
                 actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Eliminar'))]));
@@ -139,7 +149,8 @@ class _S extends ConsumerState<PlantDetailPage> {
             _refresh();
           } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
         }, itemBuilder: (_) => [
-          PopupMenuItem(value: 'archive', child: Text(plant['archived_at'] != null ? 'Recuperar del archivo' : 'Archivar')),
+          if(plant['archived_at']==null) const PopupMenuItem(value:'archive',
+            child:Text('Registrar corte y comenzar poscosecha')),
           if (admin) const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
         ]),
       ]),
