@@ -33,6 +33,8 @@ async function buildContext(client: any, plantId?: string | null) {
 }
 
 handler(async (req) => {
+  // El diseño acordado sólo permite un análisis fotográfico semanal. Sin chat ni resúmenes a demanda.
+  throw new HttpError(410,'El chat de IA a demanda no está disponible en Cultivo Control.');
   const { client, user } = await requireUser(req);
   const body = await req.json();
   const sc = serviceClient();
