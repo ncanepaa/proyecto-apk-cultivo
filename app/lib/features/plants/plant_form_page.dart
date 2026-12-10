@@ -65,20 +65,39 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   List<Product> approved=[];
   final Map<String,List<String>> varietiesByBank={};
   List<String> savedBanks=[];
+  final Map<String,String> bankOrigins={};
+  final Set<String> pendingBanks={};
+  final Set<String> pendingVarieties={};
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
     try{
       final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
-      final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(1000);
-      final seedBanks=await db.from('seed_bank_catalog').select('name').eq('status','approved').limit(1000);
+      // Compartir fichas aprobadas; mostrar también las propuestas del usuario actual.
+      final uid=db.auth.currentUser!.id;
+      final g=await db.from('genetics_catalog').select('bank,variety,status')
+        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
+      final seedBanks=await db.from('seed_bank_catalog').select('name,origin_country,status')
+        .or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
       if(!mounted)return;
       setState((){
         approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
         varietiesByBank.clear();
+        pendingVarieties.clear();
         for(final r in g){
           final bankName=r['bank'] as String;
-          varietiesByBank.putIfAbsent(bankName,()=>[]).add(r['variety'] as String);
+          final varietyName=r['variety'] as String;
+          varietiesByBank.putIfAbsent(bankName,()=>[]).add(varietyName);
+          if(r['status']!='approved'){
+            pendingVarieties.add('${bankName.toLowerCase()}|${varietyName.toLowerCase()}');
+          }
+        }
+        bankOrigins.clear();
+        pendingBanks.clear();
+        for(final r in seedBanks){
+          final bankName=r['name'] as String;
+          bankOrigins[bankName]='${r['origin_country'] ?? 'Otro país'}';
+          if(r['status']!='approved')pendingBanks.add(bankName.toLowerCase());
         }
         savedBanks=[...seedBanks.map((r)=>r['name'] as String),...g.map((r)=>r['bank'] as String)].toSet().toList()..sort();
       });
@@ -92,13 +111,32 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   Widget suggestion(String title,TextEditingController ctl,List<String> suggestions,{bool bankField=false}){
     final q=ctl.text.toLowerCase();
-    final matches=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).take(7);
+    final options=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).toList();
+    if(bankField && q.isEmpty){
+      int regionRank(String name){
+        switch(bankOrigins[name]){
+          case 'Argentina': return 0;
+          case 'Chile': return 1;
+          case 'Uruguay': return 2;
+          case 'Internacional': return 3;
+          default: return 4;
+        }
+      }
+      options.sort((a,b){
+        final diff=regionRank(a).compareTo(regionRank(b));
+        return diff!=0?diff:a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    }
+    final matches=options.take(7);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
         decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
         for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
-          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
+          child:ActionChip(label:Text(bankField
+              ? (pendingBanks.contains(item.toLowerCase()) ? '$item · Pendiente' : '$item · ${bankOrigins[item] ?? 'Catálogo'}')
+              : (pendingVarieties.contains('${bank.text.trim().toLowerCase()}|${item.toLowerCase()}') ? '$item · Pendiente' : item)),
+            onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
       ])),
     ]);
   }
@@ -108,12 +146,21 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre de la planta *',border:OutlineInputBorder())),
     const SizedBox(height:14),
     suggestion('Banco de semillas *',bank,[...banks,...savedBanks],bankField:true),
+    if(bank.text.trim().isNotEmpty &&
+       ![...banks,...savedBanks].any((b)=>b.toLowerCase()==bank.text.trim().toLowerCase()))
+      const Padding(padding:EdgeInsets.only(bottom:8),
+        child:Text('Banco nuevo: se agregará a tus propuestas al guardar.',style:TextStyle(fontSize:12))),
     const SizedBox(height:8),
     suggestion('Genética / variedad *',variety,varietiesByBank.entries
       .where((entry)=>entry.key.toLowerCase()==bank.text.trim().toLowerCase())
       .expand((entry)=>entry.value).toList()),
+    if(variety.text.trim().isNotEmpty &&
+       !varietiesByBank.entries.where((e)=>e.key.toLowerCase()==bank.text.trim().toLowerCase())
+         .expand((e)=>e.value).any((v)=>v.toLowerCase()==variety.text.trim().toLowerCase()))
+      const Padding(padding:EdgeInsets.only(bottom:8),
+        child:Text('Variedad nueva: se agregará a tus propuestas al guardar.',style:TextStyle(fontSize:12))),
     const Padding(padding:EdgeInsets.only(top:4,bottom:8),
-      child:Text('Elegí un banco y después su variedad. Si no aparecen, podés escribirlos: se solicitará su incorporación a la biblioteca global. No se hacen búsquedas con IA.',style:TextStyle(fontSize:12))),
+      child:Text('Podés elegir del catálogo o escribir tu propio banco y genética. Cuando guardes la planta se enviará una propuesta para la biblioteca global. Podrás seguir usando esa elección mientras esté pendiente de aprobación; no se utiliza IA.',style:TextStyle(fontSize:12))),
     ListTile(title:const Text('Fecha de brote *'),
       subtitle:Text(sprout==null?'Seleccionar fecha':DateFormat('dd/MM/yyyy').format(sprout!)),
       trailing:const Icon(Icons.calendar_month),
