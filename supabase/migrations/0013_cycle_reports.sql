@@ -23,7 +23,21 @@ create policy cycle_reports_storage_insert_v13 on storage.objects
         and p.cycle_closed_at is null
     )
   );
--- La aplicación no puede modificar ni borrar un PDF ya subido.
+-- Permitir limpiar una carga interrumpida exclusivamente antes del cierre.
+-- Tras cycle_closed_at, el PDF es inmutable y no se puede borrar.
+create policy cycle_reports_storage_retry_v13 on storage.objects
+ for delete to authenticated using (
+  bucket_id='cycle-reports'
+  and (string_to_array(storage.objects.name,'/'))[1]=(select auth.uid())::text
+  and exists(
+    select 1 from public.plants p
+    join public.workspaces w on w.id=p.workspace_id
+    where p.id::text=(string_to_array(storage.objects.name,'/'))[2]
+      and w.owner_id=(select auth.uid()) and p.cycle_closed_at is null
+  )
+);
+-- No se permiten actualizaciones de archivos ya cargados.
+
 
 create table if not exists public.cycle_reports(
  plant_id uuid primary key references public.plants(id) on delete cascade,
