@@ -80,7 +80,7 @@ alter table public.plant_fertilizer_choices enable row level security;
 create policy plant_fertilizer_choices_select_v6 on public.plant_fertilizer_choices for select to authenticated
   using (public.is_member(public.plant_ws(plant_id)));
 create policy plant_fertilizer_choices_insert_v6 on public.plant_fertilizer_choices for insert to authenticated
-  with check (public.can_edit(public.plant_ws(plant_id)))
+  with check (public.can_edit(public.plant_ws(plant_id)));
 create policy plant_fertilizer_choices_delete_v6 on public.plant_fertilizer_choices for delete to authenticated
   using (public.can_edit(public.plant_ws(plant_id)));
 
