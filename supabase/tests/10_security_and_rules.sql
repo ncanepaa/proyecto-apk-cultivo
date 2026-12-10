@@ -143,7 +143,7 @@ select t.expect_count($$select 1 from weekly_photo_records where status='pending
 select t.as_user('cccccccc-0000-0000-0000-000000000003');
 select postpone_photo_task((select id from weekly_photo_records limit 1), current_date + 2);
 select t.expect_count($$select 1 from weekly_photo_records where status='postponed' and original_due_date <> current_due_date$$, 1, 'posponer conserva la fecha original');
-insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by) values (current_setting('t.plant')::uuid,'p/4.jpg', now(),'cccccccc-0000-0000-0000-000000000003',18.50);
+insert into plant_photos(plant_id,storage_path,taken_at,uploaded_by,height_cm) values (current_setting('t.plant')::uuid,'p/4.jpg', now(),'cccccccc-0000-0000-0000-000000000003',18.50);
 select t.expect_count($$select 1 from weekly_photo_records where status='done' and photo_id is not null$$, 1, 'subir foto cumple el recordatorio');
 
 -- Vencidas: solo el servicio las marca, y se conservan en el historial
