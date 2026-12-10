@@ -1,5 +1,3 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +7,6 @@ import '../weather/weather_card.dart';
 
 const stages={'vegetation':'Vegetación','preflower':'Prefloración','flower':'Floración'};
 const banks=['Advanced Seeds','Barney’s Farm','Blimburn Seeds','Dutch Passion','Fast Buds','Green House Seeds','Humboldt Seed Organization','Kannabia','Pyramid Seeds','Royal Queen Seeds','Sweet Seeds','Sensi Seeds'];
-const genetics=['Mandarino XXL','Amnesia Haze','Blue Dream','Critical','Gelato','Gorilla Glue','Northern Lights','OG Kush','White Widow'];
 const brands=['Advanced Nutrients','Atami','Athena','Azteka Nutrients','BAC','Biobizz','Canna','Cannabiogen','Dutch Pro','Eco Mambo','General Hydroponics','Green House Feeding','Grotek','House & Garden','Kawsay','Mantra','Mills','Namasté Nutrientes','Pangea Nutrientes','Phitonat','Plagron','Powder Feeding','Pura Pacha','Top Crop','Treemix','Vamp'];
 const lampTypes={'led':'LED espectro completo','quantum':'LED Quantum Board','cob':'LED COB','hps':'Sodio HPS','mh':'Halogenuros metálicos','cfl':'Fluorescente / CFL','other':'Otro'};
 const wattages=[50,100,150,200,250,300,400,480,600,720,1000];
@@ -63,24 +60,27 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   DateTime? sprout;
   int step=0,phase=0,power=150,lightHours=18,sunHours=7;
   String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
-  bool busy=false,researching=false;
+  bool busy=false;
   final chosenBrands=<String>{},choices=<String>{};
   List<Product> approved=[];
-  List<String> savedVarieties=[],savedBanks=[];
-  Map<String,dynamic>? varietyInfo;
-  String lookup='';
-  Timer? debounce;
+  final Map<String,List<String>> varietiesByBank={};
+  List<String> savedBanks=[];
   @override
   void initState(){super.initState();load();}
   Future<void> load()async{
     try{
       final p=await db.from('fertilizer_catalog').select('id,brand,name,stages').eq('status','approved').limit(1000);
-      final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(500);
+      final g=await db.from('genetics_catalog').select('bank,variety').eq('status','approved').limit(1000);
+      final seedBanks=await db.from('seed_bank_catalog').select('name').eq('status','approved').limit(1000);
       if(!mounted)return;
       setState((){
         approved=[for(final r in p)Product(r['brand'] as String,r['name'] as String,List<String>.from(r['stages'] as List),r['id'] as String)];
-        savedVarieties=[for(final r in g)r['variety'] as String];
-        savedBanks=[for(final r in g)r['bank'] as String];
+        varietiesByBank.clear();
+        for(final r in g){
+          final bankName=r['bank'] as String;
+          varietiesByBank.putIfAbsent(bankName,()=>[]).add(r['variety'] as String);
+        }
+        savedBanks=[...seedBanks.map((r)=>r['name'] as String),...g.map((r)=>r['bank'] as String)].toSet().toList()..sort();
       });
     }catch(_){ /* Migración pendiente: mostrar catálogo local. */ }
   }
@@ -90,53 +90,15 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     return map.values.toList();
   }
   void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
-  void changed(String _){
-    debounce?.cancel();
-    varietyInfo=null;lookup='';
-    if(bank.text.trim().length>1&&variety.text.trim().length>1){
-      debounce=Timer(const Duration(milliseconds:1600),research);
-    }
-  }
-  Future<void> research()async{
-    final b=bank.text.trim(),v=variety.text.trim();
-    if(!mounted||researching||b.length<2||v.length<2)return;
-    setState((){researching=true;lookup='Consultando genética...';});
-    try{
-      final prior=await db.from('genetics_catalog').select('characteristics,sources').eq('bank',b).eq('variety',v).eq('status','approved').maybeSingle();
-      Map<String,dynamic>? found;
-      if(prior!=null){
-        found={'fields':prior['characteristics'],'sources':prior['sources'],'source':'Biblioteca global aprobada'};
-      }else{
-        final response=await db.functions.invoke('extract-variety',body:{'bank':b,'variety':v});
-        final dynamic decoded=response.data is String?jsonDecode(response.data as String):response.data;
-        if(decoded is Map&&decoded['matched']==true){
-          final foundFields=<String,dynamic>{};
-          final raw=Map<String,dynamic>.from(decoded['fields'] as Map? ?? {});
-          for(final item in raw.entries){
-            if(item.value is Map&&item.value['value']!=null){foundFields[item.key]=item.value['value'];}
-          }
-          if(foundFields.isNotEmpty){
-            found={'fields':foundFields,'sources':decoded['sources']??[],'source':'Pendiente de revisión'};
-          }
-        }
-      }
-      if(!mounted||b!=bank.text.trim()||v!=variety.text.trim())return;
-      setState((){
-        varietyInfo=found;
-        lookup=found==null?'No hay ficha verificada. Podés continuar.':'Ficha genética encontrada.';
-      });
-    }catch(_){if(mounted)setState(()=>lookup='Búsqueda no disponible. Podés continuar.');}
-    finally{if(mounted)setState(()=>researching=false);}
-  }
-  Widget suggestion(String title,TextEditingController ctl,List<String> suggestions){
+  Widget suggestion(String title,TextEditingController ctl,List<String> suggestions,{bool bankField=false}){
     final q=ctl.text.toLowerCase();
     final matches=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).take(7);
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      TextField(controller:ctl,onChanged:(v){setState((){});changed(v);},
+      TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
         decoration:InputDecoration(labelText:title,border:const OutlineInputBorder())),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
         for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
-          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){});changed(item);})),
+          child:ActionChip(label:Text(item),onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
       ])),
     ]);
   }
@@ -145,11 +107,13 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     const SizedBox(height:14),
     TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre de la planta *',border:OutlineInputBorder())),
     const SizedBox(height:14),
-    suggestion('Genética / variedad *',variety,[...genetics,...savedVarieties]),
+    suggestion('Banco de semillas *',bank,[...banks,...savedBanks],bankField:true),
     const SizedBox(height:8),
-    suggestion('Banco de semillas *',bank,[...banks,...savedBanks]),
-    if(researching)const LinearProgressIndicator(),
-    if(lookup.isNotEmpty)Text(lookup),
+    suggestion('Genética / variedad *',variety,varietiesByBank.entries
+      .where((entry)=>entry.key.toLowerCase()==bank.text.trim().toLowerCase())
+      .expand((entry)=>entry.value).toList()),
+    const Padding(padding:EdgeInsets.only(top:4,bottom:8),
+      child:Text('Elegí un banco y después su variedad. Si no aparecen, podés escribirlos: se solicitará su incorporación a la biblioteca global. No se hacen búsquedas con IA.',style:TextStyle(fontSize:12))),
     ListTile(title:const Text('Fecha de brote *'),
       subtitle:Text(sprout==null?'Seleccionar fecha':DateFormat('dd/MM/yyyy').format(sprout!)),
       trailing:const Icon(Icons.calendar_month),
@@ -262,7 +226,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         'lighting_config':environment=='indoor'
           ?{'kind':lamp,'watts':power,'light_hours':lightHours}
           :{'direct_sun_hours':sunHours},
-        'variety_info':varietyInfo,
+        'variety_info':null,
       }).select('id').single();
       if(mode!='later'&&choices.isNotEmpty){
         final items=<Map<String,dynamic>>[];
@@ -278,14 +242,26 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         }
         if(items.isNotEmpty)await db.from('plant_fertilizer_choices').insert(items);
       }
-      if(varietyInfo!=null&&varietyInfo!['source']!='Biblioteca global aprobada'){
+      // Las propuestas son globales, pero nunca se publican sin moderación.
+      final bankName=bank.text.trim(), varietyName=variety.text.trim();
+      final approvedBank=savedBanks.any((b)=>b.toLowerCase()==bankName.toLowerCase());
+      if(!approvedBank){
+        try{
+          await db.from('seed_bank_catalog').insert({
+            'name':bankName,'status':'pending','submitted_by':db.auth.currentUser!.id,
+          });
+        }catch(_){ /* Una propuesta de este banco puede existir ya. */ }
+      }
+      final approvedVariety=varietiesByBank.entries.any((e)=>
+        e.key.toLowerCase()==bankName.toLowerCase() &&
+        e.value.any((v)=>v.toLowerCase()==varietyName.toLowerCase()));
+      if(!approvedVariety){
         try{
           await db.from('genetics_catalog').insert({
-            'bank':bank.text.trim(),'variety':variety.text.trim(),
-            'characteristics':varietyInfo!['fields']??{},'sources':varietyInfo!['sources']??[],
-            'status':'pending','submitted_by':db.auth.currentUser!.id,
+            'bank':bankName,'variety':varietyName,'status':'pending',
+            'submitted_by':db.auth.currentUser!.id,
           });
-        }catch(_){ /* La genética puede tener ya una propuesta pendiente. */ }
+        }catch(_){ /* Puede existir una propuesta pendiente del mismo banco/variedad. */ }
       }
       if(mounted)context.go('/plants');
     }catch(e){tell('No se pudo guardar: '+friendlyError(e));}
@@ -299,7 +275,6 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   }
   @override
   void dispose(){
-    debounce?.cancel();
     for(final c in [name,variety,bank,brandFilter,productFilter]){c.dispose();}
     super.dispose();
   }
