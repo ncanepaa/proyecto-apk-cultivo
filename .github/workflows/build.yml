@@ -26,7 +26,7 @@ jobs:
         env: { PGPASSWORD: pg }
         run: |
           createdb -h localhost -U postgres cc_test
-          for f in supabase/tests/00_supabase_shim.sql supabase/migrations/*.sql supabase/tests/10_security_and_rules.sql supabase/tests/20_storage.sql supabase/tests/30_catalog_api_privileges.sql; do
+          for f in supabase/tests/00_supabase_shim.sql supabase/migrations/*.sql supabase/tests/10_security_and_rules.sql supabase/tests/20_storage.sql supabase/tests/30_catalog_api_privileges.sql supabase/tests/31_weather_service_role_privileges.sql; do
             psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q -d cc_test -f "$f"
           done
   logic-tests:
@@ -83,3 +83,4 @@ jobs:
           flutter build appbundle --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
       - uses: actions/upload-artifact@v4
         with: { name: cultivo-control-android, path: "app/build/app/outputs/**/*.apk\napp/build/app/outputs/**/*.aab" }
+
