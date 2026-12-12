@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'package:go_router/go_router.dart';
 import '../../core/data.dart';
 import '../../core/app_lock.dart';
