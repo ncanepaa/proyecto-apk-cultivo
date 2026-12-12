@@ -68,6 +68,18 @@ class _ProfileState extends ConsumerState<ProfilePage> {
         const Divider(),
         ListTile(leading:const Icon(Icons.place_outlined),title:const Text('Ubicación y clima'),
           onTap:()=>context.push('/location')),
+        ListTile(leading:const Icon(Icons.auto_awesome_outlined),
+          title:const Text('Asistente inteligente'),
+          subtitle:const Text('Consultas sobre los datos registrados'),
+          onTap:()=>context.push('/assistant')),
+        ListTile(leading:const Icon(Icons.insights_outlined),
+          title:const Text('Estadísticas'),
+          subtitle:const Text('Actividad y seguimiento de los últimos días'),
+          onTap:()=>context.push('/stats')),
+        ListTile(leading:const Icon(Icons.group_outlined),
+          title:const Text('Miembros del espacio'),
+          subtitle:const Text('Invitar y administrar el acceso compartido'),
+          onTap:()=>context.push('/workspace')),
         ListTile(leading:const Icon(Icons.notifications_outlined),
           title:const Text('Centro de notificaciones'),
           onTap:()=>context.push('/notifications')),
@@ -163,3 +175,4 @@ class _ProfileState extends ConsumerState<ProfilePage> {
       ]));
   }
 }
+
