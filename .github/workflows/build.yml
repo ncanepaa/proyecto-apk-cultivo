@@ -26,7 +26,7 @@ jobs:
         env: { PGPASSWORD: pg }
         run: |
           createdb -h localhost -U postgres cc_test
-          for f in supabase/tests/00_supabase_shim.sql supabase/migrations/*.sql supabase/tests/10_security_and_rules.sql supabase/tests/20_storage.sql; do
+          for f in supabase/tests/00_supabase_shim.sql supabase/migrations/*.sql supabase/tests/10_security_and_rules.sql supabase/tests/20_storage.sql supabase/tests/30_catalog_api_privileges.sql; do
             psql -h localhost -U postgres -v ON_ERROR_STOP=1 -q -d cc_test -f "$f"
           done
   logic-tests:
