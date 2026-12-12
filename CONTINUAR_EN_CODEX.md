@@ -1,22 +1,34 @@
-# Continuar Cultivo Control en otra cuenta de Codex
+# Cultivo Control: estado para continuar en Codex
 
-Abrí el repositorio en Codex desde la cuenta de destino: https://github.com/ncanepaa/proyecto-apk-cultivo. Para reanudar el trabajo pendiente, abrí el PR #22 y leé este archivo junto con AGENTS.md. El historial de este chat no se mueve entre cuentas; este documento y el repositorio reúnen el estado técnico.
+Fecha de actualización: 12 de diciembre de 2026.
 
-## Estado al 12/12/2026
+## Repositorio y estado
 
-- App Flutter + Supabase: repositorio ncanepaa/proyecto-apk-cultivo.
-- PR #21 sigue abierto y sin fusionar: https://github.com/ncanepaa/proyecto-apk-cultivo/pull/21. Su CI pasó, pero no hay verificación de punta a punta en el emulador.
-- Supabase conectado: proyecto uweqpbsqoqzoabmkxpsr.
-- Se aplicaron remotamente 0006, 0007, 0008 y 0018 (registrada como catalog_api_grants). No repetirlas.
-- Verificación SQL posterior a 0018: authenticated tiene los permisos previstos en las cuatro tablas de catálogo; anon sigue sin permisos.
-- El PR #22 agrega 0018_catalog_api_grants.sql, una prueba SQL de privilegios y su inclusión en CI y en el runner local. Consultar estado de CI aquí: https://github.com/ncanepaa/proyecto-apk-cultivo/actions/runs/49002456279
-- La prueba local no se pudo correr porque no había psql ni Docker. database-tests y logic-tests de CI ya pasaron; el trabajo Android continúa en la compilación APK/AAB.
-- El emulador conservó su app y sus datos; no se guardó ninguna planta de prueba.
+- Repositorio: https://github.com/ncanepaa/proyecto-apk-cultivo
+- Rama estable: `main`.
+- `main` incluye los PR #21, #22 y #23. El commit actual es `82c2e0ebebdf821c02e90b3f81718f0c6c77c3ad`.
+- El CI de ese commit pasó en base de datos, lógica, análisis Flutter, pruebas Flutter, preparación del NDK y compilación APK/AAB.
+- El artefacto Android de `main` está en https://github.com/ncanepaa/proyecto-apk-cultivo/actions/runs/49007113560. Su descarga vence el 12 de marzo de 2027.
 
-## Próximos pasos
+## Cambios integrados
 
-1. Revisar PR #22 y esperar su CI completo; luego probar Inicio, Mis plantas y Nueva planta en Android.
-2. No afirmar que el alta se corrigió hasta verificar selección de catálogo y navegación completa.
-3. Conservar datos locales; no reinstalar la app sin autorización.
-4. Mantener cambios en ramas/PR. Pedir aprobación antes de nuevas migraciones o cambios remotos.
+- PR #21: catálogo offline de bancos/variedades y validación de identidad del primer paso.
+- PR #22: migración `0018_catalog_api_grants.sql`, prueba SQL de privilegios y ejecución en CI.
+- PR #23: widget test que mantiene el botón Continuar visible con teclado abierto y confirma que los campos faltantes muestran validación.
+- Supabase `uweqpbsqoqzoabmkxpsr`: migraciones 0006, 0007, 0008 y 0018 aplicadas. Comprobado que `authenticated` tiene permisos SQL de acuerdo con RLS y `anon` no tiene privilegios en las tablas del catálogo.
 
+## Prueba manual en Android
+
+- Emulador: AVD Pixel_7, Android 15.
+- La instalación existente, anterior al PR #21, abrió Inicio y Mis plantas con una planta existente.
+- Tras aplicar 0018, el formulario cargó el banco regional `Anfibio Cultivares` y la variedad `Anfibio CBD` desde el catálogo remoto.
+- En esa versión antigua, el botón Continuar queda oculto con el teclado abierto. La prueba de widget añadida en PR #23 pasa para el código actual de `main`.
+- No se guardó una planta de prueba. El emulador fue devuelto a Inicio.
+- La firma del APK de CI difiere de la instalación existente; instalarlo como actualización no es compatible con esa firma. No desinstalar la app original ni borrar sus datos sin respaldo.
+
+## Siguientes pasos
+
+1. Validar el flujo completo de alta en un emulador con el build de `main`, incluida la progresión al paso 2 y el guardado con datos de prueba.
+2. Preparar una firma estable de release antes de distribuir futuras actualizaciones. No incluir claves privadas en Git ni en Flutter.
+3. Continuar cambios en ramas y PRs, con CI. Revisar las migraciones remotas antes de proponer otras.
+4. Mantener los datos de usuario, fotos y colas offline. Evitar reinstalar la instalación original hasta disponer de una actualización firmada con la misma clave o un respaldo verificado.
