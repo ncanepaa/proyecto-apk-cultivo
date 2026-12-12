@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/login_page.dart';
+import '../features/assistant/assistant_page.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/home/home_page.dart';
 import '../features/notifications/notifications_page.dart';
@@ -14,6 +15,9 @@ import '../features/plants/plants_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/postharvest/postharvest_page.dart';
 import '../features/profile/profile_page.dart';
+import '../features/profile/products_page.dart';
+import '../features/profile/workspace_management_page.dart';
+import '../features/stats/stats_page.dart';
 import '../features/weather/location_page.dart';
 
 class _AuthRefresh extends ChangeNotifier {
@@ -52,6 +56,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/plant/:id', builder: (_, s) => PlantDetailPage(plantId: s.pathParameters['id']!)),
       GoRoute(path: '/notifications', builder: (_, __) => const NotificationsPage()),
       GoRoute(path: '/location', builder: (_, __) => const LocationPage()),
+      GoRoute(path: '/assistant', builder: (_, __) => const AssistantPage()),
+      GoRoute(path: '/stats', builder: (_, __) => const StatsPage()),
+      GoRoute(path: '/workspace', builder: (_, __) => const WorkspaceManagementPage()),
+      GoRoute(path: '/products', builder: (_, __) => const ProductsPage()),
     ],
   );
 });
+
