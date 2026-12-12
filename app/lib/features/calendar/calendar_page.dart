@@ -23,13 +23,33 @@ class CalendarPage extends ConsumerStatefulWidget {
 class _S extends ConsumerState<CalendarPage> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selected = DateTime.now();
-  bool _agenda = false;
+  String _viewMode = 'month';
   String? _plantFilter;
+
+  (DateTime, DateTime) _visibleRange() {
+    final selected = DateTime(_selected.year, _selected.month, _selected.day);
+    switch (_viewMode) {
+      case 'day':
+        return (selected, selected);
+      case 'week':
+        final monday = selected.subtract(Duration(days: selected.weekday - 1));
+        return (monday, monday.add(const Duration(days: 6)));
+      case 'agenda':
+        final first = DateTime(_month.year, _month.month, 1);
+        return (first.subtract(const Duration(days: 7)),
+            DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7)));
+      default:
+        final first = DateTime(_month.year, _month.month, 1);
+        return (first.subtract(const Duration(days: 7)),
+            DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final from = DateTime(_month.year, _month.month, 1).subtract(const Duration(days: 7));
-    final to = DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7));
+    final range = _visibleRange();
+    final from = range.$1;
+    final to = range.$2;
     final events = ref.watch(_rangeProvider((from, to)));
     final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
     final plants=ref.watch(plantsProvider).valueOrNull ?? <Json>[];
@@ -37,10 +57,12 @@ class _S extends ConsumerState<CalendarPage> {
       appBar: AppBar(title: const Text('Calendario'), actions: [
         PopupMenuButton<String>(
           tooltip: 'Cambiar vista',
-          initialValue: _agenda ? 'agenda' : 'month',
-          onSelected: (value) => setState(() => _agenda = value == 'agenda'),
+          initialValue: _viewMode,
+          onSelected: (value) => setState(() => _viewMode = value),
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'month', child: Text('Vista mensual')),
+            PopupMenuItem(value: 'week', child: Text('Esta semana')),
+            PopupMenuItem(value: 'day', child: Text('Este día')),
             PopupMenuItem(value: 'agenda', child: Text('Agenda del período')),
           ],
           icon: const Icon(Icons.view_agenda_outlined),
@@ -68,7 +90,9 @@ class _S extends ConsumerState<CalendarPage> {
         error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (list) {
           final filtered=_plantFilter==null?list:list.where((e)=>e['plant_id']==_plantFilter).toList();
-          return _agenda?_agendaView(filtered,canEdit(ws)):_monthView(filtered,canEdit(ws));
+          return _viewMode == 'month'
+              ? _monthView(filtered, canEdit(ws))
+              : _agendaView(filtered, canEdit(ws));
         },
       ))]),
     );
@@ -327,10 +351,7 @@ class _S extends ConsumerState<CalendarPage> {
           'created_by': db.auth.currentUser?.id,
         });
         ref.invalidate(todayEventsProvider);
-        ref.invalidate(_rangeProvider((
-          DateTime(_month.year, _month.month, 1).subtract(const Duration(days: 7)),
-          DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7)),
-        )));
+        ref.invalidate(_rangeProvider(_visibleRange()));
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Actividad agregada al calendario.')),
         );
