@@ -15,6 +15,7 @@ class ProfilePage extends ConsumerStatefulWidget {
 class _ProfileState extends ConsumerState<ProfilePage> {
   late final Future<List<Json>> prefs;
   bool saving=false;
+  bool deleting=false;
   TimeOfDay? time,quietStart,quietEnd;
   bool? followup;
   int? followupMinutes;
@@ -35,7 +36,8 @@ class _ProfileState extends ConsumerState<ProfilePage> {
   String sqlTime(TimeOfDay t)=>
     '${t.hour.toString().padLeft(2,'0')}:${t.minute.toString().padLeft(2,'0')}';
   Future<void> _logout()async {
-    final pending=await OfflinePhotoQueue.countPending();
+    final userId=db.auth.currentUser?.id;
+    final pending=userId==null?0:await OfflinePhotoQueue.countForUser(userId);
     if(!mounted)return;
     final answer=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(pending>0?'Hay $pending registros locales pendientes':'¿Cerrar sesión?'),
@@ -50,12 +52,87 @@ class _ProfileState extends ConsumerState<ProfilePage> {
           child:Text(pending>0?'Cerrar igualmente':'Cerrar sesión')),
       ]));
     if(answer=='sync'){
-      final left=await OfflinePhotoQueue.syncPending();
+      await OfflinePhotoQueue.syncPending();
+      final left=userId==null?0:await OfflinePhotoQueue.countForUser(userId);
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content:Text(left==0?'Todos los registros están respaldados.':
           'Quedan $left registros pendientes. Volvé a intentar cuando tengas internet.')));
     }else if(answer=='logout'){
       await db.auth.signOut();
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final userId = db.auth.currentUser?.id;
+    final pending = userId == null ? 0 : await OfflinePhotoQueue.countForUser(userId);
+    if (!mounted) return;
+    if (pending > 0) {
+      final sync = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hay fotos pendientes de sincronización'),
+          content: Text('Tenés $pending registros locales sin respaldo. Sincronizalos antes de eliminar la cuenta para no perderlos.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sincronizar')),
+          ],
+        ),
+      );
+      if (sync != true) return;
+      await OfflinePhotoQueue.syncPending();
+      final remaining = userId == null ? 0 : await OfflinePhotoQueue.countForUser(userId);
+      if (!mounted) return;
+      if (remaining > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Quedan $remaining fotos pendientes. La cuenta se conserva.')),
+        );
+        return;
+      }
+    }
+
+    final phrase = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Eliminar cuenta definitivamente'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Se eliminará tu cuenta. Los espacios que administrás se transferirán a otra persona o se eliminarán si no tienen más miembros. Esta acción no se puede deshacer.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phrase,
+                decoration: const InputDecoration(labelText: 'Escribí ELIMINAR para continuar'),
+                onChanged: (_) => setDialogState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+              onPressed: phrase.text.trim() == 'ELIMINAR' ? () => Navigator.pop(ctx, true) : null,
+              child: const Text('Eliminar cuenta'),
+            ),
+          ],
+        ),
+      ),
+    );
+    phrase.dispose();
+    if (confirmed != true) return;
+
+    setState(() => deleting = true);
+    try {
+      await db.rpc('delete_my_account');
+      await db.auth.signOut(scope: SignOutScope.local);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => deleting = false);
     }
   }
   @override
@@ -92,7 +169,9 @@ class _ProfileState extends ConsumerState<ProfilePage> {
         ListTile(leading:const Icon(Icons.cloud_upload_outlined),
           title:const Text('Sincronizar registros'),
           onTap:()async{
-            final n=await OfflinePhotoQueue.syncPending();
+            await OfflinePhotoQueue.syncPending();
+            final userId=db.auth.currentUser?.id;
+            final n=userId==null?0:await OfflinePhotoQueue.countForUser(userId);
             if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content:Text(n==0?'Todo sincronizado':'Quedan $n registros pendientes.')));
           }),
@@ -178,6 +257,14 @@ class _ProfileState extends ConsumerState<ProfilePage> {
         ),
         ListTile(leading:const Icon(Icons.logout),title:const Text('Cerrar sesión'),
           onTap:_logout),
+        ListTile(
+          leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+          title: const Text('Eliminar cuenta', style: TextStyle(color: Colors.red)),
+          subtitle: const Text('Eliminación permanente de la cuenta y los datos asociados'),
+          trailing: deleting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+          enabled: !deleting,
+          onTap: deleting ? null : _deleteAccount,
+        ),
       ]));
   }
 }
@@ -229,4 +316,5 @@ class _AppearanceSetting extends ConsumerWidget {
     );
   }
 }
+
 
