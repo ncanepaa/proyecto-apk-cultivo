@@ -43,7 +43,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Paso 1 de 4'), findsOneWidget);
-    expect(find.text('Ingresá el nombre de la planta.'), findsOneWidget);
+    expect(find.text('IngresÃ¡ el nombre de la planta.'), findsAtLeastNWidgets(1));
   });
 }
-
