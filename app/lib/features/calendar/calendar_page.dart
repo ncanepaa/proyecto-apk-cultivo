@@ -227,9 +227,15 @@ class _S extends ConsumerState<CalendarPage> {
                       onChanged: (v) {
                         if (v != null) setDialogState(() {
                           kind = v;
-                          if (kind == 'product' && products.isNotEmpty) {
-                            productId = products.first['id'] as String;
-                            unit = (products.first['unit'] as String?) ?? 'ml';
+                          if (kind == 'water') {
+                            unit = 'L';
+                          } else if (kind == 'product') {
+                            if (products.isNotEmpty) {
+                              productId = products.first['id'] as String;
+                              unit = (products.first['unit'] as String?) ?? 'ml';
+                            } else {
+                              unit = 'ml';
+                            }
                           }
                         });
                       },
@@ -397,4 +403,5 @@ class _S extends ConsumerState<CalendarPage> {
     } catch (err) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(err)))); }
   }
 }
+
 
