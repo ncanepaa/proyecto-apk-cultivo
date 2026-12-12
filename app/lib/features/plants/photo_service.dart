@@ -56,10 +56,10 @@ Future<PhotoResult?> addPhoto({
   XFile? supplied,
   required Future<double?> Function(String path) requestHeight,
 }) async {
-  final picked=supplied??await ImagePicker().pickImage(source:source,maxWidth:3000);
+  final picked=supplied??await ImagePicker().pickImage(source:source,maxWidth:4096);
   if(picked==null)return null;
   final compressed=await FlutterImageCompress.compressWithFile(
-    picked.path,minWidth:1600,minHeight:1600,quality:85,format:CompressFormat.jpeg);
+    picked.path,minWidth:2560,minHeight:2560,quality:92,format:CompressFormat.jpeg);
   final bytes=compressed??await File(picked.path).readAsBytes();
   final issue=photoQualityIssue(bytes);
   if(issue!=null)throw FormatException(issue);

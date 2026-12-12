@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/brand_logo.dart';
 import '../../core/data.dart';
 import '../../core/theme.dart';
 import '../plants/plants_page.dart' show PlantCard;
@@ -57,6 +58,9 @@ class HomePage extends ConsumerWidget {
             loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
             error: (e, _) => Text(friendlyError(e)),
           ),
+          const SizedBox(height: 16),
+          const Center(child: BrandLogo(fontSize: 16)),
+          const SizedBox(height: 8),
         ]),
       )),
     );

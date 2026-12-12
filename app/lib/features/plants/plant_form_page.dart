@@ -359,7 +359,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
       if(picked==null)return;
       final bytes=await FlutterImageCompress.compressWithFile(
-        picked.path,minWidth:1600,minHeight:1600,quality:85,
+        picked.path,minWidth:2560,minHeight:2560,quality:92,
         format:CompressFormat.jpeg);
       if(bytes==null){tell('No se pudo procesar la imagen. Reintentá.');return;}
       final issue=photoQualityIssue(bytes);
@@ -398,7 +398,21 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     const Text('Sacá la foto desde arriba hacia abajo, con la planta completa, centrada y bien enfocada.'),
     const SizedBox(height:8),
     if(firstPhotoBytes!=null)...[
-      Image.memory(firstPhotoBytes!,height:180,fit:BoxFit.contain),
+      GestureDetector(
+        onTap:_showFirstPhotoFullScreen,
+        child:ClipRRect(borderRadius:BorderRadius.circular(16),child:Container(
+          height:280,width:double.infinity,color:Colors.black,
+          child:Stack(fit:StackFit.expand,children:[
+            Image.memory(firstPhotoBytes!,fit:BoxFit.contain),
+            const Positioned(right:10,bottom:10,child:Icon(
+              Icons.fullscreen_rounded,color:Colors.white,size:30)),
+          ]),
+        )),
+      ),
+      const Padding(padding:EdgeInsets.only(top:4),child:Text(
+        'Tocá la foto para verla en pantalla completa.',
+        style:TextStyle(fontSize:12,color:Colors.white70),
+      )),
       Text('Altura registrada: ${formatHeight(firstHeight,imperial:ref.watch(imperialUnitsProvider))}'),
     ],
     OutlinedButton.icon(onPressed:busy?null:captureFirstPhoto,
@@ -413,6 +427,17 @@ class _Wizard extends ConsumerState<PlantFormPage> {
       const SizedBox(height:8),
     ],
   ]);
+  void _showFirstPhotoFullScreen(){
+    final bytes=firstPhotoBytes;
+    if(bytes==null)return;
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>Scaffold(
+      backgroundColor:Colors.black,
+      appBar:AppBar(title:const Text('Foto de la planta'),
+        backgroundColor:Colors.black,foregroundColor:Colors.white),
+      body:InteractiveViewer(minScale:1,maxScale:4,
+        child:SizedBox.expand(child:Image.memory(bytes,fit:BoxFit.contain))),
+    )));
+  }
   Future<void> save()async{
     if(busy)return;
     if(firstPhotoBytes==null || firstHeight==null){tell('La primera fotografía y altura son obligatorias.');return;}
@@ -530,7 +555,14 @@ class _Wizard extends ConsumerState<PlantFormPage> {
               style:FilledButton.styleFrom(minimumSize:const Size(140,52)),
             ),
           )
-          else FilledButton(onPressed:busy?null:save,child:Text(busy?'Guardando...':'Crear planta')),
+          else Expanded(child:SizedBox(
+            height:56,width:double.infinity,
+            child:FilledButton.icon(
+              onPressed:busy?null:save,
+              icon:Icon(busy?Icons.hourglass_top_rounded:Icons.check_circle_outline_rounded),
+              label:Text(busy?'Creando planta...':'Crear planta'),
+            ),
+          )),
         ]),
       ));
   }
