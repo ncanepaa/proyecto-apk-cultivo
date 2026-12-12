@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/data.dart';
 import '../../core/app_lock.dart';
+import '../../core/preferences.dart';
 import 'purchase_reminders_section.dart';
 import '../plants/offline_photo_queue.dart';
 
@@ -66,6 +67,7 @@ class _ProfileState extends ConsumerState<ProfilePage> {
           title:Text(user?.userMetadata?['full_name']?.toString()??'Mi cuenta'),
           subtitle:Text(user?.email??'Conectado con Google')),
         const Divider(),
+        _AppearanceSetting(onSaved: () => ref.invalidate(userSettingsProvider)),
         ListTile(leading:const Icon(Icons.place_outlined),title:const Text('Ubicación y clima'),
           onTap:()=>context.push('/location')),
         ListTile(leading:const Icon(Icons.auto_awesome_outlined),
@@ -173,6 +175,54 @@ class _ProfileState extends ConsumerState<ProfilePage> {
         ListTile(leading:const Icon(Icons.logout),title:const Text('Cerrar sesión'),
           onTap:_logout),
       ]));
+  }
+}
+
+class _AppearanceSetting extends ConsumerWidget {
+  const _AppearanceSetting({required this.onSaved});
+  final VoidCallback onSaved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(userSettingsProvider);
+    final selected = switch (settings.valueOrNull?['theme']) {
+      'light' => ThemeMode.light,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.dark,
+    };
+    return ListTile(
+      leading: const Icon(Icons.contrast_outlined),
+      title: const Text('Apariencia'),
+      subtitle: const Text('Se guarda en tu cuenta y se aplica en tus dispositivos'),
+      trailing: settings.isLoading
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : DropdownButton<ThemeMode>(
+              value: selected,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: ThemeMode.system, child: Text('Sistema')),
+                DropdownMenuItem(value: ThemeMode.light, child: Text('Claro')),
+                DropdownMenuItem(value: ThemeMode.dark, child: Text('Oscuro')),
+              ],
+              onChanged: settings.hasError ? null : (mode) async {
+                final userId = db.auth.currentUser?.id;
+                if (mode == null || userId == null) return;
+                try {
+                  await db.from('user_settings').upsert({
+                    'user_id': userId,
+                    'theme': mode.name,
+                  }, onConflict: 'user_id');
+                  onSaved();
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(friendlyError(error))),
+                    );
+                  }
+                }
+              },
+            ),
+    );
   }
 }
 

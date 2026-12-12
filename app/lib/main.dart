@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/env.dart';
 import 'core/app_lock.dart';
 import 'core/push.dart';
+import 'core/preferences.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/plants/offline_photo_queue.dart';
@@ -57,8 +58,6 @@ class CultivoApp extends ConsumerWidget {
   }
 }
 
-final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
-
 class _MissingConfig extends StatelessWidget {
   const _MissingConfig();
   @override
@@ -67,3 +66,4 @@ class _MissingConfig extends StatelessWidget {
           child: Text('Falta configurar SUPABASE_URL y SUPABASE_ANON_KEY al compilar la aplicación (ver docs/INSTALACION.md).',
               textAlign: TextAlign.center)))));
 }
+
