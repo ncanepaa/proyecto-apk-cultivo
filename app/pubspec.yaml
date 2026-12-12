@@ -32,6 +32,7 @@ dependencies:
   path_provider: ^2.1.5
   shared_preferences: ^2.3.3
   url_launcher: ^6.3.1
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
@@ -48,3 +49,4 @@ flutter_launcher_icons:
   image_path: assets/icon.png
   adaptive_icon_background: "#080A09"
   adaptive_icon_foreground: assets/icon_fg.png
+
