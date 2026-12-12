@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/data.dart';
+import '../../core/preferences.dart';
 import '../../core/theme.dart';
 
 /// Ubicación predeterminada del espacio + último registro meteorológico.
@@ -28,6 +29,7 @@ class WeatherCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = ref.watch(defaultLocationProvider);
+    final imperial = ref.watch(imperialUnitsProvider);
     return Card(child: InkWell(borderRadius: BorderRadius.circular(20), onTap: () => context.push('/location'), child: Padding(padding: const EdgeInsets.all(16),
       child: loc.when(
         loading: () => const SizedBox(height: 60, child: Center(child: CircularProgressIndicator())),
@@ -41,16 +43,18 @@ class WeatherCard extends ConsumerWidget {
             data: (r) {
               if (r == null) return const Text('Sin datos meteorológicos todavía.');
               final upd = DateTime.tryParse('${r['fetched_at']}')?.toLocal();
-              String f(v) => v == null ? '–' : (v as num).toStringAsFixed(0);
+              String temperature(v) => v == null
+                  ? '–'
+                  : displayTemperature(v as num, imperial: imperial).toStringAsFixed(0);
               return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   const Icon(Icons.place_rounded, size: 16, color: CC.emeraldSoft), const SizedBox(width: 4), Text(l['name'], style: const TextStyle(fontWeight: FontWeight.w600)),
                 ]),
                 const SizedBox(height: 6),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('${f(r['temperature_c'])}°', style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w800)),
+                  Text('${temperature(r['temperature_c'])}°${imperial ? 'F' : 'C'}', style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w800)),
                   const SizedBox(width: 14),
-                  Expanded(child: Text('Sensación ${f(r['feels_like_c'])}° · Mín ${f(r['temp_min_c'])}° / Máx ${f(r['temp_max_c'])}°\nHumedad ${f(r['humidity_pct'])}% · Lluvia ${f(r['precip_prob_pct'])}% · Viento ${f(r['wind_kmh'])} km/h')),
+                  Expanded(child: Text('Sensación ${temperature(r['feels_like_c'])}° · Mín ${temperature(r['temp_min_c'])}° / Máx ${temperature(r['temp_max_c'])}°\nHumedad ${r['humidity_pct'] ?? '–'}% · Lluvia ${r['precip_prob_pct'] ?? '–'}% · Viento ${formatWindSpeed(num.tryParse('${r['wind_kmh']}'), imperial: imperial)}')),
                 ]),
                 const SizedBox(height: 6),
                 Text('Fuente: ${r['source']} · actualizado ${upd == null ? '–' : DateFormat('d/M HH:mm').format(upd)} · estimación del exterior, no del ambiente de la planta',

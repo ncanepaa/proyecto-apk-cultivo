@@ -63,8 +63,7 @@ class _PostharvestState extends ConsumerState<PostharvestPage> {
             Text('Revisaste el informe de ${plant['name']} con ${draft.photos} fotografías.'),
             const SizedBox(height:10),
             const Text('Después del cierre no podrás corregir los registros ni el PDF. '
-              'Las fotos individuales se eliminarán de la nube una vez verificado el informe. '
-              'El PDF conserva copias pequeñas; descargá tus originales antes de continuar si los necesitás.'),
+              'El PDF usa copias pequeñas; tus fotografías originales permanecerán privadas en el historial de la app.'),
             CheckboxListTile(value:checked,contentPadding:EdgeInsets.zero,
               title:const Text('Confirmo que revisé el informe y acepto el cierre irreversible.'),
               onChanged:(v)=>rebuild(()=>checked=v??false)),

@@ -51,7 +51,7 @@ class CultivoApp extends ConsumerWidget {
       routerConfig: router,
       builder:(context,child)=>DeviceLockGate(child:child??const SizedBox()),
       locale: const Locale('es'),
-      supportedLocales: const [Locale('es'), Locale('en')],
+      supportedLocales: const [Locale('es')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
     );

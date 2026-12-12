@@ -146,6 +146,7 @@ class _ProfileState extends ConsumerState<ProfilePage> {
           subtitle:Text(user?.email??'Conectado con Google')),
         const Divider(),
         _AppearanceSetting(onSaved: () => ref.invalidate(userSettingsProvider)),
+        _UnitsSetting(onSaved: () => ref.invalidate(userSettingsProvider)),
         ListTile(leading:const Icon(Icons.place_outlined),title:const Text('Ubicación y clima'),
           onTap:()=>context.push('/location')),
         ListTile(leading:const Icon(Icons.auto_awesome_outlined),
@@ -303,6 +304,51 @@ class _AppearanceSetting extends ConsumerWidget {
                   await db.from('user_settings').upsert({
                     'user_id': userId,
                     'theme': mode.name,
+                  }, onConflict: 'user_id');
+                  onSaved();
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(friendlyError(error))),
+                    );
+                  }
+                }
+              },
+            ),
+    );
+  }
+}
+
+class _UnitsSetting extends ConsumerWidget {
+  const _UnitsSetting({required this.onSaved});
+  final VoidCallback onSaved;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(userSettingsProvider);
+    final selected = settings.valueOrNull?['units'] == 'imperial'
+        ? 'imperial'
+        : 'metric';
+    return ListTile(
+      leading: const Icon(Icons.straighten_outlined),
+      title: const Text('Unidades de medida'),
+      subtitle: const Text('Solo cambia cómo se muestran. Los datos se guardan en sistema métrico.'),
+      trailing: settings.isLoading
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : DropdownButton<String>(
+              value: selected,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 'metric', child: Text('Métricas')),
+                DropdownMenuItem(value: 'imperial', child: Text('Imperiales')),
+              ],
+              onChanged: settings.hasError ? null : (units) async {
+                final userId = db.auth.currentUser?.id;
+                if (units == null || userId == null) return;
+                try {
+                  await db.from('user_settings').upsert({
+                    'user_id': userId,
+                    'units': units,
                   }, onConflict: 'user_id');
                   onSaved();
                 } catch (error) {

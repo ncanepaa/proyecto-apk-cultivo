@@ -1,20 +1,6 @@
-// Finalización del ciclo: verifica archivo PDF, registra cierre inmutable
-// y después limpia fotos individuales. Si falla la limpieza, se reintenta.
+// Finalización del ciclo: verifica el PDF y registra el cierre inmutable.
+// Las fotografías originales quedan privadas en Storage y no se borran.
 import { handler, json, requireUser, serviceClient, HttpError } from '../_shared/http.ts';
-
-async function clearPhotos(sc: ReturnType<typeof serviceClient>, plantId: string) {
-  const {data:photos,error}=await sc.from('plant_photos')
-    .select('storage_path').eq('plant_id',plantId).is('deleted_at',null);
-  if(error)throw error;
-  const paths=[...new Set((photos??[]).map(p=>p.storage_path).filter(Boolean))] as string[];
-  for(let i=0;i<paths.length;i+=100) {
-    const {error:rm}=await sc.storage.from('plant-photos').remove(paths.slice(i,i+100));
-    if(rm)throw rm;
-  }
-  const {error:upd}=await sc.from('cycle_reports')
-    .update({photos_cleaned_at:new Date().toISOString()}).eq('plant_id',plantId);
-  if(upd)throw upd;
-}
 handler(async(req)=>{
   if(req.method!=='POST')throw new HttpError(405,'Método no permitido');
   const {user}=await requireUser(req);
@@ -34,12 +20,7 @@ handler(async(req)=>{
     .eq('plant_id',plantId).maybeSingle();
   if(old){
     if(old.owner_id!==user.id)throw new HttpError(403,'Informe no autorizado');
-    let cleanupPending=old.photos_cleaned_at===null;
-    if(cleanupPending){
-      try{await clearPhotos(sc,plantId);cleanupPending=false;}
-      catch(e){console.error('PDF_CLEANUP',e);}
-    }
-    return json({closed:true,report_path:old.storage_path,cleanup_pending:cleanupPending});
+    return json({closed:true,report_path:old.storage_path,photos_retained:true});
   }
   if(plant.postharvest_stage!=='complete' || !plant.archived_at)
     throw new HttpError(409,'La poscosecha todavía no está completa.');
@@ -71,9 +52,5 @@ handler(async(req)=>{
     status:'done',finished_at:new Date().toISOString(),
     last_error:'Cultivo finalizado sin análisis pendiente',
   }).eq('plant_id',plantId).neq('status','done');
-  let cleanupPending=false;
-  try{await clearPhotos(sc,plantId);}
-  catch(e){cleanupPending=true;console.error('PDF_CLEANUP',e);}
-  return json({closed:true,report_path:path,sha256:hash,
-    cleanup_pending:cleanupPending});
+  return json({closed:true,report_path:path,sha256:hash,photos_retained:true});
 });

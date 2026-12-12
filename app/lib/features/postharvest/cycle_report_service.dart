@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import '../../core/data.dart';
+import '../../core/preferences.dart';
 import '../plants/offline_photo_queue.dart';
 
 class CycleReportDraft {
@@ -50,6 +51,9 @@ class CycleReportService {
     final current=db.auth.currentUser?.id;
     if(current==null||plant['workspaces']?['owner_id']!=current)
       throw StateError('Solamente el propietario puede cerrar esta planta.');
+    final settings=await db.from('user_settings').select('units')
+      .eq('user_id',current).maybeSingle();
+    final imperial=settings?['units']=='imperial';
     if(plant['postharvest_stage']!='complete'||plant['cycle_closed_at']!=null)
       throw StateError('La planta no está lista para el cierre definitivo.');
 
@@ -100,7 +104,7 @@ class CycleReportService {
         '${n['body']}${n['voided_at']!=null?' (anulada)':''}'),
       _heading('Mediciones ambientales interiores'),
       for(final r in indoor)_text('${_date(r['measured_at'])} — '
-        '${r['temperature_c']??'—'} °C · ${r['humidity_pct']??'—'}% HR'
+        '${formatTemperature(num.tryParse('${r['temperature_c']}'),imperial:imperial)} · ${r['humidity_pct']??'—'}% HR'
         '${r['notes']!=null?' · ${r['notes']}':''}'),
       _heading('Observaciones de IA'),
       for(final a in analysis)_text('${_date(a['created_at'])} — '
@@ -108,7 +112,7 @@ class CycleReportService {
         '${a['historical_comparison']!=null?' · ${a['historical_comparison']}':''}'),
       _heading('Registro fotográfico semanal'),
       _text('Las fotografías se integran en tamaño reducido para disminuir el peso del PDF. '
-        'La resolución original no se conservará en el archivo final.'),
+        'Las copias originales siguen privadas en el historial de la app.'),
     ];
     for(final photo in activePhotos){
       final path=photo['storage_path'] as String;
@@ -119,7 +123,7 @@ class CycleReportService {
       final compact=Uint8List.fromList(img.encodeJpg(reduced,quality:62));
       content.add(pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
         _text('${_date(photo['taken_at'])} — '
-          'Altura: ${photo['height_cm']??'No registrada'} cm',bold:true),
+          'Altura: ${formatHeight(num.tryParse('${photo['height_cm']}'),imperial:imperial)}',bold:true),
         pw.Image(pw.MemoryImage(compact),width:185,height:160,fit:pw.BoxFit.contain),
         pw.SizedBox(height:8),
       ]));
