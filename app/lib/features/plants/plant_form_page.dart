@@ -506,7 +506,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
   @override
   Widget build(BuildContext context){
     final pages=[identity(),environmentPage(),fertilizerPage(),summary()];
-    return Scaffold(appBar:AppBar(title:const Text('Nueva planta')),
+      return Scaffold(resizeToAvoidBottomInset:true,appBar:AppBar(title:const Text('Nueva planta')),
       body:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,32),children:[
         Text('Paso '+(step+1).toString()+' de 4',style:const TextStyle(fontWeight:FontWeight.bold)),
         const SizedBox(height:8),
@@ -521,7 +521,15 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         child:Row(children:[
           if(step>0)OutlinedButton(onPressed:busy?null:()=>setState(()=>step--),child:const Text('Atrás')),
           const Spacer(),
-          if(step<3)FilledButton(onPressed:busy?null:next,child:const Text('Continuar'))
+          if(step<3)SizedBox(
+            height:52,
+            child:FilledButton.icon(
+              onPressed:busy?null:next,
+              icon:const Icon(Icons.arrow_forward),
+              label:const Text('Siguiente'),
+              style:FilledButton.styleFrom(minimumSize:const Size(140,52)),
+            ),
+          )
           else FilledButton(onPressed:busy?null:save,child:Text(busy?'Guardando...':'Crear planta')),
         ]),
       ));

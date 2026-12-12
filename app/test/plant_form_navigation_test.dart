@@ -17,7 +17,7 @@ void main() {
     );
   });
 
-  testWidgets('Continuar valida campos con el teclado abierto', (tester) async {
+  testWidgets('Siguiente valida campos con el teclado abierto', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
@@ -35,11 +35,11 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 720);
     await tester.pumpAndSettle();
 
-    final continueButton = find.widgetWithText(FilledButton, 'Continuar');
-    expect(continueButton, findsOneWidget);
-    expect(tester.getRect(continueButton).bottom, lessThanOrEqualTo(800));
+    final nextButton = find.widgetWithText(FilledButton, 'Siguiente');
+    expect(nextButton, findsOneWidget);
+    expect(tester.getRect(nextButton).bottom, lessThanOrEqualTo(800));
 
-    await tester.tap(continueButton);
+    await tester.tap(nextButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Paso 1 de 4'), findsOneWidget);
