@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/data.dart';
+import '../../core/preferences.dart';
 import '../weather/weather_card.dart';
 import 'photo_service.dart' show photoQualityIssue;
 import 'offline_photo_queue.dart';
@@ -352,6 +353,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     ]);
   }
   Future<void> captureFirstPhoto()async {
+    final imperial=ref.read(imperialUnitsProvider);
     try{
       final picked=await Navigator.push<XFile>(context,
         MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
@@ -370,15 +372,15 @@ class _Wizard extends ConsumerState<PlantFormPage> {
           const Text('Medí desde la superficie del sustrato hasta la punta más alta.'),
           const SizedBox(height:12),
           TextField(controller:ctl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
-            decoration:const InputDecoration(labelText:'Altura en cm *',border:OutlineInputBorder())),
+            decoration:InputDecoration(labelText:'Altura en ${imperial?'in':'cm'} *',border:const OutlineInputBorder())),
         ]),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
           FilledButton(onPressed:(){
             final n=double.tryParse(ctl.text.trim().replaceAll(',','.'));
-            if(n==null||n<=0||n>2000){ScaffoldMessenger.of(ctx).showSnackBar(
-              const SnackBar(content:Text('Ingresá una altura válida en centímetros.')));return;}
-            Navigator.pop(ctx,n);
+            if(n==null||n<=0||storedCentimeters(n,imperial:imperial)>2000){ScaffoldMessenger.of(ctx).showSnackBar(
+              SnackBar(content:Text('Ingresá una altura válida en ${imperial?'pulgadas':'centímetros'}.')));return;}
+            Navigator.pop(ctx,storedCentimeters(n,imperial:imperial));
           },child:const Text('Confirmar')),
         ]));
       if(height==null||!mounted)return;
@@ -397,7 +399,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
     const SizedBox(height:8),
     if(firstPhotoBytes!=null)...[
       Image.memory(firstPhotoBytes!,height:180,fit:BoxFit.contain),
-      Text('Altura registrada: ${firstHeight?.toStringAsFixed(1)} cm'),
+      Text('Altura registrada: ${formatHeight(firstHeight,imperial:ref.watch(imperialUnitsProvider))}'),
     ],
     OutlinedButton.icon(onPressed:busy?null:captureFirstPhoto,
       icon:const Icon(Icons.camera_alt),

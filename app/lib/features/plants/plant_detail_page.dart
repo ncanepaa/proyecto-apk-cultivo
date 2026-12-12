@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/data.dart';
+import '../../core/preferences.dart';
 import '../../core/theme.dart';
 import 'photo_service.dart';
 import 'plant_evolution.dart';
@@ -50,6 +51,7 @@ class _S extends ConsumerState<PlantDetailPage> {
 
   /// Medición vinculada a la fotografía recién capturada.
   Future<double?> _measureHeight(String path) async {
+    final imperial=ref.read(imperialUnitsProvider);
     final photos=ref.read(_photosProvider(widget.plantId)).valueOrNull ?? [];
     final prev=photos.isEmpty?null:num.tryParse('${photos.first['height_cm']}');
     final controller=TextEditingController();
@@ -60,7 +62,8 @@ class _S extends ConsumerState<PlantDetailPage> {
       barrierDismissible:false,
       builder:(dialogContext)=>StatefulBuilder(builder:(dialogContext,setLocal){
         final number=double.tryParse(controller.text.trim().replaceAll(',','.'));
-        final decreased=number!=null&&prev!=null&&number<prev;
+        final enteredCm=number==null?null:storedCentimeters(number,imperial:imperial);
+        final decreased=enteredCm!=null&&prev!=null&&enteredCm<prev;
         return AlertDialog(
           title:const Text('Foto cenital + altura'),
           content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -69,13 +72,13 @@ class _S extends ConsumerState<PlantDetailPage> {
             const Text('Confirmá que la planta se ve completa desde arriba, enfocada y con buena iluminación.'),
             const SizedBox(height:12),
             TextField(controller:controller,keyboardType:const TextInputType.numberWithOptions(decimal:true),
-              decoration:const InputDecoration(labelText:'Altura actual (cm) *',
+              decoration:InputDecoration(labelText:'Altura actual (${imperial?'in':'cm'}) *',
               helperText:'Desde el sustrato hasta la punta más alta',
               border:OutlineInputBorder()),
               onChanged:(_)=>setLocal((){error=null;acknowledged=false;})),
             if(decreased)...[
               const SizedBox(height:10),
-              Text('La altura es inferior a la última medida (${prev.toStringAsFixed(1)} cm). Verificá el dato.',
+              Text('La altura es inferior a la última medida (${formatHeight(prev,imperial:imperial)}). Verificá el dato.',
                 style:const TextStyle(color:Colors.orange)),
               CheckboxListTile(value:acknowledged,contentPadding:EdgeInsets.zero,
                 title:const Text('Confirmo que la medición es correcta'),
@@ -87,11 +90,11 @@ class _S extends ConsumerState<PlantDetailPage> {
           actions:[
             TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancelar')),
             FilledButton(onPressed:()=>setLocal((){
-              if(number==null || number<=0 || number>2000) {
-                error='Ingresá una altura válida en centímetros.';
+              if(number==null || number<=0 || enteredCm!>2000) {
+                error='Ingresá una altura válida en ${imperial?'pulgadas':'centímetros'}.';
               }else if(decreased&&!acknowledged){
                 error='Confirmá la disminución antes de continuar.';
-              }else{Navigator.pop(dialogContext,number);}
+              }else{Navigator.pop(dialogContext,enteredCm);}
             }),child:const Text('Guardar foto')),
           ],
         );
@@ -128,6 +131,7 @@ class _S extends ConsumerState<PlantDetailPage> {
     final photos = ref.watch(_photosProvider(widget.plantId)).valueOrNull ?? [];
     final analyses = ref.watch(_analysesProvider(widget.plantId)).valueOrNull ?? [];
     final ws = ref.watch(currentWorkspaceProvider).valueOrNull;
+    final imperial=ref.watch(imperialUnitsProvider);
     final editor = canEdit(ws) && plant?['cycle_closed_at']==null, admin = ws?['role'] == 'admin';
     if (plant == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     final latest = analyses.isEmpty ? null : analyses.first;
@@ -189,7 +193,7 @@ class _S extends ConsumerState<PlantDetailPage> {
         ]),
         if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
         const SizedBox(height: 8),
-        const Text('Fotografía principal: desde arriba hacia abajo, con toda la planta dentro del encuadre y buen enfoque. Registrá su altura en cm. El análisis de IA no se solicita manualmente.', style: TextStyle(fontSize: 12, color: CC.gray)),
+        Text('Fotografía principal: desde arriba hacia abajo, con toda la planta dentro del encuadre y buen enfoque. Registrá su altura en ${imperial?'pulgadas':'centímetros'}. El análisis de IA no se solicita manualmente.', style: const TextStyle(fontSize: 12, color: CC.gray)),
         const SizedBox(height: 20),
         Text('Evolución fotográfica (${photos.length})', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -225,12 +229,13 @@ class _Thumb extends ConsumerWidget {
   const _Thumb({required this.photo});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final imperial=ref.watch(imperialUnitsProvider);
     final url = ref.watch(signedUrlProvider(photo['storage_path'])).valueOrNull;
     return Column(children: [
       ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(width: 92, height: 92, color: CC.graphite2, child: url == null ? null : Image.network(url, fit: BoxFit.cover))),
       const SizedBox(height: 4),
       Text(DateFormat('d/M').format(DateTime.parse(photo['taken_at']).toLocal()), style: const TextStyle(fontSize: 11)),
-      if(photo['height_cm']!=null)Text('${photo['height_cm']} cm',style:const TextStyle(fontSize:11)),
+      if(photo['height_cm']!=null)Text(formatHeight(num.tryParse('${photo['height_cm']}'),imperial:imperial),style:const TextStyle(fontSize:11)),
     ]);
   }
 }

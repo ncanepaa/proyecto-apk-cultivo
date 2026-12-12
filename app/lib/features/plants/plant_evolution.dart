@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../core/data.dart';
+import '../../core/preferences.dart';
 
 /// Vista de evolución basada exclusivamente en fotografías y alturas registradas.
 class PlantEvolution extends ConsumerStatefulWidget {
@@ -16,11 +17,12 @@ class _PlantEvolutionState extends ConsumerState<PlantEvolution> {
   @override
   Widget build(BuildContext context) {
     final photos=widget.photos;
+    final imperial=ref.watch(imperialUnitsProvider);
     final sorted=[...photos]..sort((a,b)=>
       (a['taken_at'] as String).compareTo(b['taken_at'] as String));
     final heights=sorted.where((p)=>p['height_cm']!=null).toList();
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Evolución de altura',style:Theme.of(context).textTheme.titleMedium),
+      Text('Evolución de altura (${imperial?'in':'cm'})',style:Theme.of(context).textTheme.titleMedium),
       const SizedBox(height:8),
       if(heights.length<2)
         const Text('Necesitás al menos dos mediciones para ver el gráfico.')
@@ -31,7 +33,9 @@ class _PlantEvolutionState extends ConsumerState<PlantEvolution> {
           barWidth:2,
           dotData:const FlDotData(show:true),
           spots:[for(var i=0;i<heights.length;i++)
-            FlSpot(i.toDouble(),(num.tryParse('${heights[i]['height_cm']}')??0).toDouble())],
+            FlSpot(i.toDouble(),(imperial
+              ? (num.tryParse('${heights[i]['height_cm']}')??0)/2.54
+              : (num.tryParse('${heights[i]['height_cm']}')??0)).toDouble())],
         )],
         titlesData:FlTitlesData(
           topTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),
