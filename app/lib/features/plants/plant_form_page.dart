@@ -359,7 +359,7 @@ class _Wizard extends ConsumerState<PlantFormPage> {
         MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
       if(picked==null)return;
       final bytes=await FlutterImageCompress.compressWithFile(
-        picked.path,minWidth:1600,minHeight:1600,quality:85,
+        picked.path,minWidth:2560,minHeight:2560,quality:92,
         format:CompressFormat.jpeg);
       if(bytes==null){tell('No se pudo procesar la imagen. Reintentá.');return;}
       final issue=photoQualityIssue(bytes);

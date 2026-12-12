@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 class CC {
-  static const black = Color(0xFF080A09);
-  static const graphite = Color(0xFF161B18);
-  static const graphite2 = Color(0xFF1F2622);
-  static const emerald = Color(0xFF10B981);
-  static const emeraldSoft = Color(0xFF34D399);
+  static const black = Color(0xFF07110B);
+  static const graphite = Color(0xFF102018);
+  static const graphite2 = Color(0xFF1A2D22);
+  static const emerald = Color(0xFF20C66B);
+  static const emeraldSoft = Color(0xFF79E28D);
+  static const leaf = Color(0xFFB7E75B);
   // Estados de salud
   static const green = Color(0xFF22C55E);
   static const yellow = Color(0xFFEAB308);
