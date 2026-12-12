@@ -117,17 +117,24 @@ class _GuidedCameraPageState extends State<GuidedCameraPage> {
             ],
           ))
         : controller?.value.isInitialized == true
-          ? AspectRatio(aspectRatio: controller!.value.aspectRatio, child: Stack(
-              fit: StackFit.expand, children: [
-                CameraPreview(controller!),
+          ? LayoutBuilder(builder: (context, constraints) {
+              final active = controller!;
+              final viewSize = Size(constraints.maxWidth, constraints.maxHeight);
+              var scale = viewSize.aspectRatio * active.value.aspectRatio;
+              if (scale < 1) scale = 1 / scale;
+              return ClipRect(child: Stack(fit: StackFit.expand, children: [
+                Transform.scale(
+                  scale: scale,
+                  child: Center(child: CameraPreview(active)),
+                ),
                 IgnorePointer(child: CustomPaint(painter: _FramePainter())),
                 Positioned(left: 12, right: 12, bottom: 14,
                   child: Container(padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
                     child: const Text('Planta completa  ·  Enfoque nítido  ·  Luz uniforme',
                       style: TextStyle(color: Colors.white), textAlign: TextAlign.center))),
-              ],
-            ))
+              ]));
+            })
           : const CircularProgressIndicator(color: CC.leaf))),
       const SizedBox(height: 8),
       Padding(padding: const EdgeInsets.all(18), child: FilledButton.icon(

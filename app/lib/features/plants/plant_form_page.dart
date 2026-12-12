@@ -1,537 +1,170 @@
-import 'dart:typed_data';
-import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-import '../../core/data.dart';
-import '../../core/preferences.dart';
-import '../weather/weather_card.dart';
-import 'photo_service.dart' show photoQualityIssue;
-import 'offline_photo_queue.dart';
-import 'guided_camera_page.dart';
-import 'offline_genetics_catalog.dart';
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éí×N8é:-jZ.¶›­–)Ş³V–×÷'BvF'C§G—VEöFFs°Ğ¦–×÷'Bw6¶vS¦fÇWGFW"öÖFW&–ÂæF'Bs°Ğ¦–×÷'Bw6¶vS¦–ÖvU÷–6¶W"ö–ÖvU÷–6¶W"æF'Bs°Ğ¦–×÷'Bw6¶vS¦fÇWGFW%ö–ÖvUö6ö×&W72öfÇWGFW%ö–ÖvUö6ö×&W72æF'Bs°Ğ¦–×÷'Bw6¶vS¦fÇWGFW%÷&—fW'öBöfÇWGFW%÷&—fW'öBæF'Bs°Ğ¦–×÷'Bw6¶vS¦võ÷&÷WFW"övõ÷&÷WFW"æF'Bs°Ğ¦–×÷'Bw6¶vS¦–çFÂö–çFÂæF'Bs°Ğ¦–×÷'Brââòââö6÷&RöFFæF'Bs°Ğ¦–×÷'Brââòââö6÷&R÷&VfW&Væ6W2æF'Bs°Ğ¦–×÷'Brââ÷vVF†W"÷vVF†W%ö6&BæF'Bs°Ğ¦–×÷'Bw†÷Fõ÷6W'f–6RæF'Br6†÷r†÷FõVÆ—G”—77VS°Ğ¦–×÷'BvöffÆ–æU÷†÷Fõ÷VWVRæF'Bs°Ğ¦–×÷'BvwV–FVEö6ÖW&÷vRæF'Bs°Ğ¦–×÷'BvöffÆ–æUövVæWF–75ö6FÆöræF'Bs°Ğ Ğ¦6öç7B7FvW3×²wfVvWFF–öâs¢ufVvWF6œ;6ârÂw&VfÆ÷vW"s¢u&VfÆ÷&6œ;6ârÂvfÆ÷vW"s¢tfÆ÷&6œ;6âwÓ°Ğ¦6öç7B&æ·3Õ°Ğ¢òòF—7öæ–&ÆW2Vâ7VæFòVÂ6L:Æövò&VÖ÷FòæòFW&Ö–æRFR6&v"àĞ¢tæf–&–ò7VÇF—f&W2rÂtæf–&–ò6VÖ–ÆÆ2rÂt%4b6VVG2rÂt6Ç—‚6VVG2rÀĞ¢t6ÖÆ÷FR6VVG2rÂtVÂ×6VVG2rÂtw&VVâÆ–öâ6VVG2rÂ$†VfVâw2g'V—B"ÀĞ¢t¶ÖR6VVG2rÂtÆÖvrÂu÷B6÷&ârÂu&—V’vVæWF–72rÂu6–ÇfW"&—fW"6VVG2rÀĞ¢u7vVVBÆ"rÂu7W"vVæWF–72rÂuG&–¶öÖ7W"rÂugVÇGW"vVæWF–72rÀĞ¢tGfæ6VB6VVG2rÂ$&&æW’w2f&Ò"Ât&Æ–Ö'W&â6VVG2rÂtGWF6‚76–öârÀĞ¢tf7B'VG2rÂtw&VVâ†÷W6R6VVB6òârÂt‡VÖ&öÆGB6VVB÷&væ—¦F–öârÀĞ¢t¶ææ&–rÂtæ–v‡B÷vÂ6VVG2rÂu—&Ö–B6VVG2rÂu&÷–ÂVVVâ6VVG2rÀĞ¢u6VVG7Fö6¶W'2rÂu6VVG6ÖârÂu6Vç6’6VVG2rÂu7vVWB6VVG2rÀĞ¥Ó°Ğ¦6öç7B'&æG3Õ²tGfæ6VBçWG&–VçG2rÂtFÖ’rÂtF†VærÂt§FV¶çWG&–VçG2rÂt$2rÂt&–ö&—§¢rÂt6æærÂt6ææ&–övVârÂtGWF6‚&òrÂtV6òÖÖ&òrÂtvVæW&Â‡–G&÷öæ–72rÂtw&VVâ†÷W6RfVVF–ærrÂtw&÷FV²rÂt†÷W6Rbv&FVârÂt¶w6’rÂtÖçG&rÂtÖ–ÆÇ2rÂtæÖ7L:’çWG&–VçFW2rÂuævVçWG&–VçFW2rÂu†—FöæBrÂuÆw&öârÂu÷vFW"fVVF–ærrÂuW&6†rÂuF÷7&÷rÂuG&VVÖ—‚rÂuf×uÓ°Ğ¦6öç7BÆ×G—W3×²vÆVBs¢tÄTBW7V7G&ò6ö×ÆWFòrÂwVçGVÒs¢tÄTBVçGVÒ&ö&BrÂv6ö"s¢tÄTB4ô"rÂv‡2s¢u6öF–ò…2rÂvÖ‚s¢t†ÆövVçW&÷2ÖWL:Æ–6÷2rÂv6fÂs¢tfÇV÷&W66VçFRò4dÂrÂv÷F†W"s¢t÷G&òwÓ°Ğ¦6öç7BvGFvW3Õ³SÃÃSÃ#Ã#SÃ3ÃCÃCƒÃcÃs#ÃÓ°Ğ Ğ¦6Æ72&öGV7B°Ğ¢f–æÂ7G&–ær'&æBÆæÖS°Ğ¢f–æÂÆ—7CÅ7G&–æsâ†6W3°Ğ¢f–æÂ7G&–æsò6FÆöt–C°Ğ¢6öç7B&öGV7B‡F†—2æ'&æBÇF†—2ææÖRÇF†—2ç†6W2Å·F†—2æ6FÆöt–EÒ“°Ğ¢7G&–ærvWB¶W’Óâ'&æB²wÂr¶æÖS°Ğ§ĞĞ¦6öç7B6×ÆSÓÅ&öGV7Cå°Ğ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂw‚W&fV7B6Vç6’w&÷rrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂw‚W&fV7B6Vç6’w&÷r"rÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂt–wVæ§V–6Rw&÷rrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂt'VB–væ—F÷"rÅ²w&VfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂw‚W&fV7B6Vç6’&ÆööÒrÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂw‚W&fV7B6Vç6’&ÆööÒ"rÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂt&–r'VBrÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tGfæ6VBçWG&–VçG2rÂt÷fW&G&—fRrÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t¶w6’rÂt&6RrÅ²wfVvWFF–öârÂw&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t¶w6’rÂt&6R"rÅ²wfVvWFF–öârÂw&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t¶w6’rÂufVvRrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚t¶w6’rÂt&ÆööÒrÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t†÷W6Rbv&FVârÂtw&÷r÷vFW"rÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚t†÷W6Rbv&FVârÂu&ö÷G2W†6VÇW&F÷"vöÆBrÅ²wfVvWFF–öârÂw&VfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t†÷W6Rbv&FVârÂt&ÆööÒ÷vFW"rÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t†÷W6Rbv&FVârÂt'VBÕ„ÂrÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t†÷W6Rbv&FVârÂuF÷&ö÷7FW"rÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tæÖ7L:’çWG&–VçFW2rÂtÖ¦öæ–rÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚tæÖ7L:’çWG&–VçFW2rÂt÷&òæVw&òrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚tæÖ7L:’çWG&–VçFW2rÂuG&–6ò²rÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚tæÖ7L:’çWG&–VçFW2rÂtfÆ÷&&ö÷7FW"rÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚uF÷7&÷rÂuF÷fVrrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚uF÷7&÷rÂuF÷&ÆööÒrÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚uF÷7&÷rÂuF÷6æG’rÅ²vfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t&–ö&—§¢rÂt&–òÔw&÷rrÅ²wfVvWFF–öâuÒ’ÀĞ¢&öGV7B‚t&–ö&—§¢rÂt&–òÔ&ÆööÒrÅ²w&VfÆ÷vW"rÂvfÆ÷vW"uÒ’ÀĞ¢&öGV7B‚t&–ö&—§¢rÂuF÷ÔÖ‚rÅ²vfÆ÷vW"uÒ’ÀĞ¥Ó°Ğ Ğ¦6Æ72ÆçDf÷&ÕvRW‡FVæG26öç7VÖW%7FFVgVÅv–FvWB°Ğ¢6öç7BÆçDf÷&ÕvR‡·7WW"æ¶W—Ò“°Ğ¢÷fW'&–FPĞ¢6öç7VÖW%7FFSÅÆçDf÷&ÕvSâ7&VFU7FFR‚“Óåõv—¦&B‚“°Ğ§ĞĞ Ğ¦6Æ72õv—¦&BW‡FVæG26öç7VÖW%7FFSÅÆçDf÷&ÕvSâ°Ğ¢f–æÂæÖSÕFW‡DVF—F–æt6öçG&öÆÆW"‚’Çf&–WG“ÕFW‡DVF—F–æt6öçG&öÆÆW"‚’Æ&æ³ÕFW‡DVF—F–æt6öçG&öÆÆW"‚“°Ğ¢f–æÂ'&æDf–ÇFW#ÕFW‡DVF—F–æt6öçG&öÆÆW"‚’Ç&öGV7Df–ÇFW#ÕFW‡DVF—F–æt6öçG&öÆÆW"‚“°Ğ¢FFUF–ÖSò7&÷WC°Ğ¢–çB7FWÓÇ†6SÓÇ÷vW#ÓSÆÆ–v‡D†÷W'3Ó‚Ç7Vä†÷W'3Ós°Ğ¢7G&–ærVçf—&öæÖVçCÒv–æFö÷"rÆÆ×ÒvÆVBrÆfÆ÷vW&–æsÒwVæ¶æ÷vârÇ6VVCÒwVæ¶æ÷vârÆGW&F–öãÒvWFòrÆÖöFSÒvÖ—†VBs°Ğ¢&ööÂ'W7“ÖfÇ6S°Ğ¢&ööÂ6†÷t–FVçF—G”W'&÷'3ÖfÇ6S°Ğ¢7G&–æsò6FÆöuv&æ–æs°Ğ¢V–çC„Æ—7Còf—'7E†÷Fô'—FW3°Ğ¢F÷V&ÆSòf—'7D†V–v‡C°Ğ¢f–æÂ6†÷6Vä'&æG3ÓÅ7G&–æsç·ÒÆ6†ö–6W3ÓÅ7G&–æsç·Ó°Ğ¢Æ—7CÅ&öGV7Câ&÷fVCÕµÓ°Ğ¢f–æÂ6÷–VE&öGV7G3ÓÅ&öGV7CåµÓ°Ğ¢7G&–æsò6÷–VDg&öÓ°Ğ¢f–æÂÖÅ7G&–ærÄÆ—7CÅ7G&–æsãâf&–WF–W4'”&æ³×°Ğ¢f÷"†f–æÂR–âöffÆ–æTvVæWF–74'”&æ²æVçG&–W2–Ræ¶W“¥²ââæRçfÇVUÒÀĞ¢Ó°Ğ¢Æ—7CÅ7G&–æsâ6fVD&æ·3ÕµÓ°Ğ¢f–æÂÖÅ7G&–ærÅ7G&–æsâ&æ´÷&–v–ç3×·Ó°Ğ¢f–æÂ6WCÅ7G&–æsâVæF–æt&æ·3×·Ó°Ğ¢f–æÂ6WCÅ7G&–æsâVæF–æuf&–WF–W3×·Ó°Ğ¢÷fW'&–FPĞ¢fö–B–æ—E7FFR‚—·7WW"æ–æ—E7FFR‚“¶ÆöB‚“·ĞĞ¢gWGW&SÇfö–CâÆöB‚–7–æ7°Ğ¢òòÆW6Væ6–FRVæF&Æ÷6–öæÂæòFV&R&Æ÷VV"Æ2f&–VFFW2àĞ¢f–æÂV–CÖF"æWF‚æ7W'&VçEW6W#òæ–C°Ğ¢–b‡V–CÓÖçVÆÂ—&WGW&ã°Ğ¢G'—°Ğ¢f–æÂÖv—BF"æg&öÒ‚vfW'F–Æ—¦W%ö6FÆörrĞ¢ç6VÆV7B‚v–BÆ'&æBÆæÖRÇ7FvW2r’æW‚w7FGW2rÂv&÷fVBr’æÆ–Ö—Bƒ“°Ğ¢–b†Ö÷VçFVB—6WE7FFR‚‚“Óæ&÷fVCÕ°Ğ¢f÷"†f–æÂ"–â•&öGV7B‡%²v'&æBuÒ27G&–ærÇ%²væÖRuÒ27G&–ærÀĞ¢Æ—7CÅ7G&–æsâæg&öÒ‡%²w7FvW2uÒ2Æ—7B’Ç%²v–BuÒ27G&–ær’ÀĞ¢Ò“°Ğ¢Ö6F6‚…ò—²ò¢ÖçFVæW"fW'F–Æ—¦çFW2Æö6ÆW2â¢òĞĞ¢G'—°Ğ¢f–æÂsÖv—BF"æg&öÒ‚vvVæWF–75ö6FÆörrĞ¢ç6VÆV7B‚v&æ²Çf&–WG’Ç7FGW2r’æ÷"‚w7FGW2æWæ&÷fVBÇ7V&Ö—GFVEö'’æWâGV–Br’æÆ–Ö—Bƒ#“°Ğ¢–b†Ö÷VçFVB—6WE7FFR‚‚—°Ğ¢f÷"†f–æÂ"–âr—°Ğ¢f–æÂ#×%²v&æ²uÒ27G&–ærÂc×%²wf&–WG’uÒ27G&–æs°Ğ¢f–æÂ¶W“×f&–WF–W4'”&æ²æ¶W—2æf—'7Ev†W&R€Ğ¢†²“Óæ²çFôÆ÷vW$66R‚“ÓÖ"çFôÆ÷vW$66R‚’Æ÷$VÇ6S¢‚“Óæ"“°Ğ¢f–æÂfÇVW3×f&–WF–W4'”&æ²çWD–d'6VçB†¶W’Â‚“ÓåµÒ“°Ğ¢–b‚fÇVW2æç’‚‡‚“Óç‚çFôÆ÷vW$66R‚“Ó×bçFôÆ÷vW$66R‚’’—fÇVW2æFB‡b“°Ğ¢–b‡%²w7FGW2uÒÒv&÷fVBr—VæF–æuf&–WF–W2æFB‚rG¶"çFôÆ÷vW$66R‚—×ÂG·bçFôÆ÷vW$66R‚—Òr“°Ğ¢ĞĞ¢6fVD&æ·3×²ââç6fVD&æ·2ÂââæræÖ‚‡"“Óç%²v&æ²uÒ27G&–ær—ÒçFôÆ—7B‚’âç6÷'B‚“°Ğ¢Ò“°Ğ¢Ö6F6‚…ò—°Ğ¢–b†Ö÷VçFVB—6WE7FFR‚‚“Óæ6FÆöuv&æ–æsÒtÖ÷7G&æFòf&–VFFW2–æ6ÇV–F2VâÆâVÂ6L:ÆövòVâÌ:ÖæVæòW7L:F—7öæ–&ÆRâr“°Ğ¢ĞĞ¢G'—°Ğ¢f–æÂ&÷w3Öv—BF"æg&öÒ‚w6VVEö&æµö6FÆörrĞ¢ç6VÆV7B‚væÖRÆ÷&–v–åö6÷VçG'’Ç7FGW2r’æ÷"‚w7FGW2æWæ&÷fVBÇ7V&Ö—GFVEö'’æWâGV–Br’æÆ–Ö—Bƒ#“°Ğ¢–b†Ö÷VçFVB—6WE7FFR‚‚—°Ğ¢f÷"†f–æÂ"–â&÷w2—°Ğ¢f–æÂ#×%²væÖRuÒ27G&–æs°Ğ¢&æ´÷&–v–ç5¶%Ó×%²v÷&–v–åö6÷VçG'’uÓòçFõ7G&–ær‚“óòt÷G&ò:×2s°Ğ¢–b‡%²w7FGW2uÒÒv&÷fVBr—VæF–æt&æ·2æFB†"çFôÆ÷vW$66R‚’“°Ğ¢ĞĞ¢6fVD&æ·3×²ââç6fVD&æ·2Âââç&÷w2æÖ‚‡"“Óç%²væÖRuÒ27G&–ær—ÒçFôÆ—7B‚’âç6÷'B‚“°Ğ¢Ò“°Ğ¢Ö6F6‚…ò—°Ğ¢–b†Ö÷VçFVB—6WE7FFR‚‚“Óæ6FÆöuv&æ–æsÒtÖ÷7G&æFò&æ6÷2’f&–VFFW2–æ6ÇV–F÷2VâÆâVÂ6L:ÆövòVâÌ:ÖæVæòW7L:F—7öæ–&ÆRâr“°Ğ¢ĞĞ¢ĞĞ¢Æ—7CÅ&öGV7CâvWB&öGV7G2°Ğ¢f–æÂÖÓÅ7G&–ærÅ&öGV7Cç¶f÷"†f–æÂ–â6×ÆR—æ¶W“§Ó°Ğ¢f÷"†f–æÂ–â&÷fVB—¶Ö·æ¶W•Ó×·ĞĞ¢f÷"†f–æÂ–â6÷–VE&öGV7G2—°Ğ¢f–æÂW†—7F–æsÖÖ·æ¶W•Ó°Ğ¢Ö·æ¶W•ÓÖW†—7F–æsÓÖçVÆÂò¢&öGV7B‡æ'&æBÇææÖRÀĞ¢²ââæW†—7F–ærç†6W2Âââçç†6W7ÒçFôÆ—7B‚’ÆW†—7F–æræ6FÆöt–Bóòæ6FÆöt–B“°Ğ¢ĞĞ¢&WGW&âÖçfÇVW2çFôÆ—7B‚“°Ğ¢ĞĞ¢fö–BFVÆÂ…7G&–ær2—¶–b†Ö÷VçFVB•66fföÆDÖW76VævW"æöb†6öçFW‡B’ç6†÷u6æ6´&"…6æ6´&"†6öçFVçC¥FW‡B‡2’’“·ĞĞ¢v–FvWB7VvvW7F–öâ…7G&–ærF—FÆRÅFW‡DVF—F–æt6öçG&öÆÆW"7FÂÄÆ—7CÅ7G&–æsâ7VvvW7F–öç2Ç¶&ööÂ&æ´f–VÆCÖfÇ6WÒ—°Ğ¢f–æÂÖ7FÂçFW‡BçFôÆ÷vW$66R‚“°Ğ¢f–æÂ÷F–öç3×7VvvW7F–öç2çFõ6WB‚’çv†W&R‚‡2“Óçæ—4V×G—ÇÇ2çFôÆ÷vW$66R‚’æ6öçF–ç2‡’’çFôÆ—7B‚“°Ğ¢–b†&æ´f–VÆBbgæ—4V×G’—°Ğ¢–çB&æ²…7G&–æræÖR—°Ğ¢7v—F6‚†&æ´÷&–v–ç5¶æÖUÒ—°Ğ¢66Rt&vVçF–æs§&WGW&â°Ğ¢66Rt6†–ÆRs§&WGW&â°Ğ¢66RuW'VwV’s§&WGW&â#°Ğ¢66Rt–çFW&æ6–öæÂs§&WGW&â3°Ğ¢FVfVÇC§&WGW&âC°Ğ¢ĞĞ¢ĞĞ¢÷F–öç2ç6÷'B‚†Æ"“Óç&æ²†’×&æ²†"“÷&æ²†’æ6ö×&UFò‡&æ²†"’“¦çFôÆ÷vW$66R‚’æ6ö×&UFò†"çFôÆ÷vW$66R‚’’“°Ğ¢ĞĞ¢f–æÂÖF6†W3Ö÷F–öç2çF¶Rƒr“°Ğ¢&WGW&â6öÇVÖâ†7&÷74†—4Æ–væÖVçC¤7&÷74†—4Æ–væÖVçBç7F'BÆ6†–ÆG&Vã¥°Ğ¢FW‡Df–VÆB†6öçG&öÆÆW#¦7FÂÆöä6†ævVC¢‡b—·6WE7FFR‚‚—¶–b†&æ´f–VÆB—f&–WG’æ6ÆV"‚“·Ò“·ÒÀĞ¢FV6÷&F–öã¤–çWDFV6÷&F–öâ†Æ&VÅFW‡C§F—FÆRÆ&÷&FW#¦6öç7B÷WFÆ–æT–çWD&÷&FW"‚’ÀĞ¢W'&÷%FW‡C§6†÷t–FVçF—G”W'&÷'2bf7FÂçFW‡BçG&–Ò‚’æ—4V×G“òt6×òö&Æ–vF÷&–òs¦çVÆÂ’’ÀĞ¢6—¦VD&÷‚††V–v‡C£CbÆ6†–ÆC¤Æ—7Ef–Wr‡67&öÆÄF—&V7F–öã¤†—2æ†÷&—¦öçFÂÆ6†–ÆG&Vã¥°Ğ¢f÷"†f–æÂ—FVÒ–âÖF6†W2•FF–ær‡FF–æs¦6öç7BVFvT–ç6WG2æöæÇ’‡&–v‡C£R’ÀĞ¢6†–ÆC¤7F–öä6†—8ã«h‘éì¶»§q«^v[˜ÛÛœİ^
+	ĞÛÛ™š\›X\‰ÊJKBˆJJNÃBˆYŠZYÚO[[[[İ[Y
+\™]\›ÃBˆÙ]İ]J
 
-const stages={'vegetation':'VegetaciÃ³n','preflower':'PrefloraciÃ³n','flower':'FloraciÃ³n'};
-const banks=[
-  // Disponibles aun cuando el catÃ¡logo remoto no termine de cargar.
-  'Anfibio Cultivares','Anfibio Semillas','BSF Seeds','Calyx Seeds',
-  'Camalote Seeds','El Pampa Seeds','Green Lion Seeds',"Heaven's Fruit",
-  'Kame Seeds','La Maga','Pot Corn','Riqui Genetics','Silver River Seeds',
-  'Sweed Lab','Sur Genetics','Trikoma Sur','Vultur Genetics',
-  'Advanced Seeds',"Barney's Farm",'Blimburn Seeds','Dutch Passion',
-  'Fast Buds','Green House Seed Co.','Humboldt Seed Organization',
-  'Kannabia','Night Owl Seeds','Pyramid Seeds','Royal Queen Seeds',
-  'Seedstockers','Seedsman','Sensi Seeds','Sweet Seeds',
-];
-const brands=['Advanced Nutrients','Atami','Athena','Azteka Nutrients','BAC','Biobizz','Canna','Cannabiogen','Dutch Pro','Eco Mambo','General Hydroponics','Green House Feeding','Grotek','House & Garden','Kawsay','Mantra','Mills','NamastÃ© Nutrientes','Pangea Nutrientes','Phitonat','Plagron','Powder Feeding','Pura Pacha','Top Crop','Treemix','Vamp'];
-const lampTypes={'led':'LED espectro completo','quantum':'LED Quantum Board','cob':'LED COB','hps':'Sodio HPS','mh':'Halogenuros metÃ¡licos','cfl':'Fluorescente / CFL','other':'Otro'};
-const wattages=[50,100,150,200,250,300,400,480,600,720,1000];
+^Ùš\œİİĞ]\ÏX]\ÎÙš\œİZYÚZZYÚßJNÃBˆXØ]Ú
+J^İ[
+	Ó›ÈÙHYÈØ\\˜\ˆH›İÎˆ	ÙœšY[™Q\œ›ÜŠJ_IÊNßCBˆCBˆÚYÙ]İ[[X\J
+OOÛÛ[[ŠÜ›ÜÜĞ^\Ğ[YÛ›Y[Ü›ÜÜĞ^\Ğ[YÛ›Y[œİ\Ú[™[–ÃBˆÛÛœİ^
+	Ô™]š\Ø\ˆHÜ™X\‰Ëİ[N•^İ[J›ÛÚ^™NŒNK›ÛÙZYÚ‘›ÛÙZYÚ˜›Û
+JKBˆ^
+	Ô[Nˆ	ÊÛ˜[YK^š[J
+JK^
+	ÑÙ[°ê]XØNˆ	Êİ˜\šY]K^š[J
+JK^
+	Ğ˜[˜ÛÎˆ	ÊØ˜[šË^š[J
+JKBˆ^
+	Ğœ›İNˆ	ÊÊÜ›İ]O[[Éø %	Î‘]Q›Ü›X]
+	ÙÓSKŞ^^^IÊK™›Ü›X]
+Ü›İ]JJJKBˆ^
+[š\›Û›Y[OIÚ[™ÛÜ‰ÏÉÒ[\š[Üˆ0­È	ÊÊ[\\\ÖÛ[\OÏÉÉÊJÉÈ0­È	İÙ\ˆÈ0­È	YÚİ\œÈ	Î‰Ñ^\š[Üˆ0­È	İ[’İ\œÈHÛÛ\™XİÉÊKBˆÛÛœİ]šY\ŠZYÚŒN
+KBˆÛÛœİ^
+	Ôš[Y\˜H›İÙÜ˜Y°ëXHØ›YØ]ÜšXIËİ[N•^İ[J›ÛÙZYÚ‘›ÛÙZYÚ˜›Û
+JKBˆÛÛœİÚ^™Y›Ş
+ZYÚ
+KBˆÛÛœİ^
+	ÔØXğèHH›İÈ\ÙH\œšX˜HXÚXHX˜Z›ËÛÛˆH[HÛÛ\]KÙ[˜YHHšY[ˆ[™›ØØYK‰ÊKBˆÛÛœİÚ^™Y›Ş
+ZYÚ
+KBˆYŠš\œİİĞ]\ÈO[[
+K‹‹–ÃBˆÙ\İ\™Q]XİÜŠBˆÛ•\—ÜÚİÑš\œİİÑ[ØÜ™Y[‹BˆÚ[Û\”™Xİ
+›Ü™\”˜Y]\Î›Ü™\”˜Y]\Ë˜Ú\˜İ[\ŠMŠKÚ[ÛÛZ[™\ŠBˆZYÚŒÚY™İX›Kš[™š[š]KÛÛÜÛÛÜœË˜›XÚËBˆÚ[”İXÚÊš]”İXÚÑš]™^[™Ú[™[–ÃBˆ[XYÙK›Y[[ÜJš\œİİĞ]\ÈKš]›Şš]˜ÛÛZ[ŠKBˆÛÛœİÜÚ][Û™Y
+šYÚŒL›İÛNŒLÚ[’XÛÛŠBˆXÛÛœË™[ØÜ™Y[—Ü›İ[™YÛÛÜÛÛÜœËÚ]KÚ^™NŒÌ
+JKBˆJKBˆ
+JKBˆ
+KBˆÛÛœİY[™ÊY[™Î‘YÙR[œÙ]Ë›Û›JÜ
+KÚ[•^
+Bˆ	ÕØğèHH›İÈ\˜H™\›H[ˆ[[HÛÛ\]K‰ËBˆİ[N•^İ[J›ÛÚ^™NŒL‹ÛÛÜÛÛÜœËÚ]MÌ
+KBˆ
+JKBˆ^
+	Ğ[\˜H™YÚ\İ˜YNˆ	Ù›Ü›X]ZYÚ
+š\œİZYÚ[\\šX[œ™Y‹Ø]Ú
+[\\šX[[š]Ô›İšY\ŠJ_IÊKBˆKBˆİ][™Y]Û‹šXÛÛŠÛ”™\ÜÙY˜\ŞOÛ[˜Ø\\™Qš\œİİËBˆXÛÛ˜ÛÛœİXÛÛŠXÛÛœË˜Ø[Y\˜WØ[
+KBˆX™[•^
+š\œİİĞ]\ÏO[[ÉÕÛX\ˆš[Y\˜H›İÙÜ˜Y°ëXIÎ‰Ô™\]\ˆ›İÙÜ˜Y°ëXIÊJKBˆÛÛœİ]šY\ŠZYÚŒN
+KBˆÛÛœİ^
+	Ñ™\[^˜[\ÉËİ[N•^İ[J›ÛÙZYÚ‘›ÛÙZYÚ˜›Û
+JKBˆYŠ[ÙOOIÛ]\‰ÊXÛÛœİ^
+	ĞÛÛ™šYİ\˜\ˆpè\ÈY[[IÊKBˆYŠ[ÙHOIÛ]\‰ÊY›ÜŠš[˜[H[ˆİYÙ\Ë™[šY\ÊK‹‹–ÃBˆ^
+K˜[YKİ[N˜ÛÛœİ^İ[J›ÛÙZYÚ‘›ÛÙZYÚÍŒ
+JKBˆ^
+ÚÚXÙ\ËÚ\™J
+ŠOO‹œİ\ÕÚ]
+KšÙ^JÉß	ÊJK›X\
 
-class Product {
-  final String brand,name;
-  final List<String> phases;
-  final String? catalogId;
-  const Product(this.brand,this.name,this.phases,[this.catalogId]);
-  String get key => brand+'|'+name;
-}
-const sample=<Product>[
-  Product('Advanced Nutrients','pH Perfect Sensi Grow A',['vegetation']),
-  Product('Advanced Nutrients','pH Perfect Sensi Grow B',['vegetation']),
-  Product('Advanced Nutrients','Iguana Juice Grow',['vegetation']),
-  Product('Advanced Nutrients','Bud Ignitor',['preflower']),
-  Product('Advanced Nutrients','pH Perfect Sensi Bloom A',['preflower','flower']),
-  Product('Advanced Nutrients','pH Perfect Sensi Bloom B',['preflower','flower']),
-  Product('Advanced Nutrients','Big Bud',['flower']),
-  Product('Advanced Nutrients','Overdrive',['flower']),
-  Product('Kawsay','Base A',['vegetation','preflower','flower']),
-  Product('Kawsay','Base B',['vegetation','preflower','flower']),
-  Product('Kawsay','Vege',['vegetation']),
-  Product('Kawsay','Bloom',['preflower','flower']),
-  Product('House & Garden','Grow Powder',['vegetation']),
-  Product('House & Garden','Roots Excelurator Gold',['vegetation','preflower']),
-  Product('House & Garden','Bloom Powder',['preflower','flower']),
-  Product('House & Garden','Bud-XL',['flower']),
-  Product('House & Garden','Top Booster',['flower']),
-  Product('NamastÃ© Nutrientes','Amazonia',['vegetation']),
-  Product('NamastÃ© Nutrientes','Oro Negro',['vegetation']),
-  Product('NamastÃ© Nutrientes','Trico+',['preflower','flower']),
-  Product('NamastÃ© Nutrientes','Flora Booster',['flower']),
-  Product('Top Crop','Top Veg',['vegetation']),
-  Product('Top Crop','Top Bloom',['preflower','flower']),
-  Product('Top Crop','Top Candy',['flower']),
-  Product('Biobizz','Bio-Grow',['vegetation']),
-  Product('Biobizz','Bio-Bloom',['preflower','flower']),
-  Product('Biobizz','Top-Max',['flower']),
-];
+ŠOO‹œİXœİš[™ÊKšÙ^K›[™İ
+ÌJKœ™\XÙP[
+	ß	Ë	È8 %	ÊJKš›Ú[Š	Ë	ÊJKBˆÛÛœİÚ^™Y›Ş
+ZYÚ
+KBˆKBˆJNÃBˆ›ÚYÜÚİÑš\œİİÑ[ØÜ™Y[Š
+^ÃBˆš[˜[]\ÏYš\œİİĞ]\ÎÃBˆYŠ]\ÏO[[
+\™]\›ÃBˆ˜]šYØ]Ü‹›ÙŠÛÛ^
+Kœ\Ú›ÚYŠX]\šX[YÙT›İ]O›ÚYŠZ[\ŠÊOO”ØØY™›Û
+Bˆ˜XÚÙÜ›İ[™ÛÛÜÛÛÜœË˜›XÚËBˆ\˜\\˜\Š]N˜ÛÛœİ^
+	Ñ›İÈHH[IÊKBˆ˜XÚÙÜ›İ[™ÛÛÜÛÛÜœË˜›XÚË›Ü™YÜ›İ[™ÛÛÜÛÛÜœËÚ]JKBˆ›ÙN’[\˜Xİ]™UšY]Ù\ŠZ[”ØØ[NŒKX^ØØ[NBˆÚ[”Ú^™Y›Ş™^[™
+Ú[’[XYÙK›Y[[ÜJ]\Ëš]›Şš]˜ÛÛZ[ŠJJKBˆ
+JJNÃBˆCBˆ]\™O›ÚYˆØ]™J
+X\Ş[˜ŞÃBˆYŠ\ŞJ\™]\›ÃBˆYŠš\œİİĞ]\ÏO[[š\œİZYÚO[[
+^İ[
+	ÓHš[Y\˜H›İÙÜ˜Y°ëXHH[\˜HÛÛˆØ›YØ]ÜšX\Ë‰ÊNÜ™]\›ßCBˆÙ]İ]J
 
-class PlantFormPage extends ConsumerStatefulWidget {
-  const PlantFormPage({super.key});
-  @override
-  ConsumerState<PlantFormPage> createState()=>_Wizard();
-}
+OO˜\ŞO]YJNÃBˆ^ÃBˆš[˜[ÜÏ\™Y‹œ™XY
+İ\œ™[ÛÜšÜÜXÙT›İšY\ŠK˜[YSÜ“[ÃBˆYŠÜÏO[[XØ[‘Y]
+ÜÊJ]›İÈİ]Q\œ›ÜŠ	Ô\›Z\ÛÜÈ[œİYšXÚY[\Ë‰ÊNÃBˆš[˜[ØÏ\™Y‹œ™XY
+Y˜][ØØ][Û”›İšY\ŠK˜[YSÜ“[ÃBˆš[˜[›İÏX]ØZ]‹™œ›ÛJ	Ü[ÉÊKš[œÙ\
+ÃBˆ	İÛÜšÜÜXÙWÚY	ÎÜÖÉÚY	×K	Û˜[YIÎ›˜[YK^š[J
+K	İ˜\šY]IÎ˜\šY]K^š[J
+KBˆ	ÜÙYYØ˜[šÉÎ˜˜[šË^š[J
+K	ÜÜ›İ]Ù]IÎš\ÛÑ^JÜ›İ]JKBˆ	Ù[š\›Û›Y[	Î™[š\›Û›Y[	İÙX]\—ÛØØ][Û—ÚY	Î›ØÏÖÉÚY	×KBˆ	ØÜ™X]YØIÎ™‹˜]]˜İ\œ™[\Ù\ˆKšY	Ù›İÙ\š[™×İ\IÎ™›İÙ\š[™ËBˆ	ÜÙYYØØ]YÛÜIÎœÙYY	ØŞXÛWÛ[ÛÉÎš[T\œÙJ\˜][ÛŠKBˆ	ÛYÚ[™×ØÛÛ™šYÉÎ™[š\›Û›Y[OIÚ[™ÛÜ‰ÃBˆŞÉÚÚ[™	Î›[\	İØ]ÉÎœİÙ\‹	ÛYÚÚİ\œÉÎ›YÚİ\œßCBˆÉÙ\™XİÜİ[—Úİ\œÉÎœİ[’İ\œßKBˆ	İ˜\šY]WÚ[™›ÉÎ›[BˆJKœÙ[Xİ
+	ÚY	ÊKœÚ[™ÛJ
+NÃBˆËÈ[™YÚ\İ›ÈØØ[\ÈHš[Y\˜HØ\˜[0ëXHH\œÚ\İ[˜ÚXHHH›İËƒBˆËÈ›ÈZ˜[[ÜÈ[˜H[HXİ]˜HÚ[ˆİHš[Y\˜H[XYÙ[ˆ[ˆHÛÛHÙYİ\˜KƒBˆ^ÃBˆ]ØZ]Ù™›[™TİÔ]Y]YK™[œ]Y]YJ[Ë‹‹œ›İË	İÛÜšÜÜXÙWÚY	ÎÜÖÉÚY	×_KBˆ]\Î™š\œİİĞ]\ÈKZYÚÛN™š\œİZYÚJNÃBˆ]ØZ]Ù™›[™TİÔ]Y]YKœŞ[˜Ô[™[™Ê
+NÃBˆXØ]Ú
+J^ÃBˆ]ØZ]‹™œ›ÛJ	Ü[ÉÊK\]JÉÙ[]YØ]	Î‘]U[YK››İÊ
+KÕ]Ê
+KÒ\ÛÎŒTİš[™Ê
+_JCBˆ™\J	ÚY	Ë›İÖÉÚY	×JNÃBˆ™]›İÎÃBˆCBˆYŠ[ÙHOIÛ]\‰É‰˜ÚÚXÙ\Ëš\Ó›İ[\J^ÃBˆš[˜[][\ÏOX\İš[™Ë[˜[ZXÏ–×NÃBˆ›ÜŠš[˜[ÚÚXÙH[ˆÚÚXÙ\Ê^ÃBˆš[˜[OXÚÚXÙKš[™^ÙŠ	ß	ÊNÃBˆš[˜[İYÙOXÚÚXÙKœİXœİš[™ÊJNÃBˆš[˜[Ù^OXÚÚXÙKœİXœİš[™ÊJÌJNÃBˆš[˜[X]Ú\Ï\›ÙXİËÚ\™J
+
+OOœšÙ^OOZÙ^JNÃBˆYŠX]Ú\Ëš\Ñ[\JXÛÛ[YNÃBˆš[˜[[X]Ú\Ë™š\œİÃBˆ][\Ë˜Y
+ÉÜ[ÚY	Îœ›İÖÉÚY	×K	ØØ][Ù×ÚY	Îœ˜Ø][ÙÒYBˆ	Øœ˜[™	Îœ˜œ˜[™	Ü›ÙXİÛ˜[YIÎœ›˜[YK	ÜİYÙIÎœİYÙ_JNÃBˆCBˆYŠ][\Ëš\Ó›İ[\JX]ØZ]‹™œ›ÛJ	Ü[Ù™\[^™\—ØÚÚXÙ\ÉÊKš[œÙ\
+][\ÊNÃBˆCBˆËÈ\È›ÜY\İ\ÈÛÛˆÛØ˜[\Ë\›È[˜ØHÙHX›XØ[ˆÚ[ˆ[Ù\˜XÚpìÛ‹ƒBˆš[˜[˜[šÓ˜[YOX˜[šË^š[J
+K˜\šY]S˜[YO]˜\šY]K^š[J
+NÃBˆš[˜[\›İ™Y˜[šÏ\Ø]™Y˜[šÜË˜[J
+ŠOO˜‹ÓİÙ\Ø\ÙJ
+OOX˜[šÓ˜[YKÓİÙ\Ø\ÙJ
+JNÃBˆYŠX\›İ™Y˜[šÊ^ÃBˆ^ÃBˆ]ØZ]‹™œ›ÛJ	ÜÙYYØ˜[š×ØØ][ÙÉÊKš[œÙ\
+ÃBˆ	Û˜[YIÎ˜˜[šÓ˜[YK	Üİ]\ÉÎ‰Ü[™[™ÉË	ÜİX›Z]YØIÎ™‹˜]]˜İ\œ™[\Ù\ˆKšYBˆJNÃBˆXØ]Ú
+Ê^ÈÊˆ[˜H›ÜY\İHH\İH˜[˜ÛÈYYH^\İ\ˆXKˆ
+‹ÈCBˆCBˆš[˜[\›İ™Y˜\šY]O]˜\šY]Y\ĞP˜[šË™[šY\Ë˜[J
+JOOƒBˆKšÙ^KÓİÙ\Ø\ÙJ
+OOX˜[šÓ˜[YKÓİÙ\Ø\ÙJ
+H	‰ƒBˆK˜[YK˜[J
+ŠOO‹ÓİÙ\Ø\ÙJ
+OO]˜\šY]S˜[YKÓİÙ\Ø\ÙJ
+JJNÃBˆYŠX\›İ™Y˜\šY]J^ÃBˆ^ÃBˆ]ØZ]‹™œ›ÛJ	ÙÙ[™]XÜ×ØØ][ÙÉÊKš[œÙ\
+ÃBˆ	Ø˜[šÉÎ˜˜[šÓ˜[YK	İ˜\šY]IÎ˜\šY]S˜[YK	Üİ]\ÉÎ‰Ü[™[™ÉËBˆ	ÜİX›Z]YØIÎ™‹˜]]˜İ\œ™[\Ù\ˆKšYBˆJNÃBˆXØ]Ú
+Ê^ÈÊˆYYH^\İ\ˆ[˜H›ÜY\İH[™Y[H[Z\Û[È˜[˜ÛËİ˜\šYYYˆ
+‹ÈCBˆCBˆYŠ[İ[Y
+XÛÛ^™ÛÊ	ËÜ[ÉÊNÃBˆXØ]Ú
+J^İ[
+	Ó›ÈÙHYÈİX\™\ˆ	ÊÙœšY[™Q\œ›ÜŠJJNßCBˆš[˜[^ÚYŠ[İ[Y
+\Ù]İ]J
 
-class _Wizard extends ConsumerState<PlantFormPage> {
-  final name=TextEditingController(),variety=TextEditingController(),bank=TextEditingController();
-  final brandFilter=TextEditingController(),productFilter=TextEditingController();
-  DateTime? sprout;
-  int step=0,phase=0,power=150,lightHours=18,sunHours=7;
-  String environment='indoor',lamp='led',flowering='unknown',seed='unknown',duration='auto',mode='mixed';
-  bool busy=false;
-  bool showIdentityErrors=false;
-  String? catalogWarning;
-  Uint8List? firstPhotoBytes;
-  double? firstHeight;
-  final chosenBrands=<String>{},choices=<String>{};
-  List<Product> approved=[];
-  final copiedProducts=<Product>[];
-  String? copiedFrom;
-  final Map<String,List<String>> varietiesByBank={
-    for(final e in offlineGeneticsByBank.entries)e.key:[...e.value],
-  };
-  List<String> savedBanks=[];
-  final Map<String,String> bankOrigins={};
-  final Set<String> pendingBanks={};
-  final Set<String> pendingVarieties={};
-  @override
-  void initState(){super.initState();load();}
-  Future<void> load()async{
-    // La ausencia de una tabla opcional no debe bloquear las variedades.
-    final uid=db.auth.currentUser?.id;
-    if(uid==null)return;
-    try{
-      final p=await db.from('fertilizer_catalog')
-        .select('id,brand,name,stages').eq('status','approved').limit(1000);
-      if(mounted)setState(()=>approved=[
-        for(final r in p)Product(r['brand'] as String,r['name'] as String,
-          List<String>.from(r['stages'] as List),r['id'] as String),
-      ]);
-    }catch(_){ /* Mantener fertilizantes locales. */ }
-    try{
-      final g=await db.from('genetics_catalog')
-        .select('bank,variety,status').or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
-      if(mounted)setState((){
-        for(final r in g){
-          final b=r['bank'] as String, v=r['variety'] as String;
-          final key=varietiesByBank.keys.firstWhere(
-            (k)=>k.toLowerCase()==b.toLowerCase(),orElse:()=>b);
-          final values=varietiesByBank.putIfAbsent(key,()=>[]);
-          if(!values.any((x)=>x.toLowerCase()==v.toLowerCase()))values.add(v);
-          if(r['status']!='approved')pendingVarieties.add('${b.toLowerCase()}|${v.toLowerCase()}');
-        }
-        savedBanks={...savedBanks,...g.map((r)=>r['bank'] as String)}.toList()..sort();
-      });
-    }catch(_){
-      if(mounted)setState(()=>catalogWarning='Mostrando variedades incluidas en la app. El catÃ¡logo en lÃ­nea no estÃ¡ disponible.');
-    }
-    try{
-      final rows=await db.from('seed_bank_catalog')
-        .select('name,origin_country,status').or('status.eq.approved,submitted_by.eq.$uid').limit(2000);
-      if(mounted)setState((){
-        for(final r in rows){
-          final b=r['name'] as String;
-          bankOrigins[b]=r['origin_country']?.toString()??'Otro paÃ­s';
-          if(r['status']!='approved')pendingBanks.add(b.toLowerCase());
-        }
-        savedBanks={...savedBanks,...rows.map((r)=>r['name'] as String)}.toList()..sort();
-      });
-    }catch(_){
-      if(mounted)setState(()=>catalogWarning='Mostrando bancos y variedades incluidos en la app. El catÃ¡logo en lÃ­nea no estÃ¡ disponible.');
-    }
-  }
-  List<Product> get products {
-    final map=<String,Product>{for(final p in sample)p.key:p};
-    for(final p in approved){map[p.key]=p;}
-    for(final p in copiedProducts){
-      final existing=map[p.key];
-      map[p.key]=existing==null ? p : Product(p.brand,p.name,
-        {...existing.phases,...p.phases}.toList(),existing.catalogId ?? p.catalogId);
-    }
-    return map.values.toList();
-  }
-  void tell(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
-  Widget suggestion(String title,TextEditingController ctl,List<String> suggestions,{bool bankField=false}){
-    final q=ctl.text.toLowerCase();
-    final options=suggestions.toSet().where((s)=>q.isEmpty||s.toLowerCase().contains(q)).toList();
-    if(bankField&&q.isEmpty){
-      int rank(String name){
-        switch(bankOrigins[name]){
-          case 'Argentina':return 0;
-          case 'Chile':return 1;
-          case 'Uruguay':return 2;
-          case 'Internacional':return 3;
-          default:return 4;
-        }
-      }
-      options.sort((a,b)=>rank(a)!=rank(b)?rank(a).compareTo(rank(b)):a.toLowerCase().compareTo(b.toLowerCase()));
-    }
-    final matches=options.take(7);
-    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      TextField(controller:ctl,onChanged:(v){setState((){if(bankField)variety.clear();});},
-        decoration:InputDecoration(labelText:title,border:const OutlineInputBorder(),
-          errorText:showIdentityErrors&&ctl.text.trim().isEmpty?'Campo obligatorio':null)),
-      SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:[
-        for(final item in matches)Padding(padding:const EdgeInsets.only(right:5),
-          child:ActionChip(label:Text(bankField
-            ?(pendingBanks.contains(item.toLowerCase())?'$item Â· Pendiente':'$item Â· ${bankOrigins[item]??'CatÃ¡logo'}')
-            :(pendingVarieties.contains('${bank.text.trim().toLowerCase()}|${item.toLowerCase()}')?'$item Â· Pendiente':item)),
-            onPressed:(){ctl.text=item;setState((){if(bankField)variety.clear();});})),
-      ])),
-    ]);
-  }
-  Widget identity()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('IdentificÃ¡ tu planta',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
-    const SizedBox(height:14),
-    TextField(controller:name,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:'Nombre de la planta *',border:const OutlineInputBorder(),errorText:showIdentityErrors&&name.text.trim().isEmpty?'IngresÃ¡ un nombre':null)),
-    const SizedBox(height:14),
-    suggestion('Banco de semillas *',bank,[...banks,...offlineGeneticsByBank.keys,...savedBanks],bankField:true),
-    const SizedBox(height:8),
-    suggestion('GenÃ©tica / variedad *',variety,varietiesByBank.entries
-      .where((entry)=>entry.key.toLowerCase()==bank.text.trim().toLowerCase())
-      .expand((entry)=>entry.value).toList()),
-    if(catalogWarning!=null)Padding(padding:const EdgeInsets.only(top:4,bottom:8),child:Text(catalogWarning!,style:const TextStyle(fontSize:12,color:Colors.orange))),
-    if(showIdentityErrors)Padding(padding:const EdgeInsets.only(top:8,bottom:8),child:Text(identityError()??'',style:TextStyle(color:Theme.of(context).colorScheme.error,fontWeight:FontWeight.w600))),
-    const Padding(padding:EdgeInsets.only(top:4,bottom:8),
-      child:Text('ElegÃ­ un banco y despuÃ©s su variedad. Si no aparecen, podÃ©s escribirlos: se solicitarÃ¡ su incorporaciÃ³n a la biblioteca global. No se hacen bÃºsquedas con IA.',style:TextStyle(fontSize:12))),
-    ListTile(title:Text('Fecha de brote *',style:TextStyle(color:showIdentityErrors&&sprout==null?Theme.of(context).colorScheme.error:null)),
-      subtitle:Text(sprout==null?'Seleccionar fecha':DateFormat('dd/MM/yyyy').format(sprout!)),
-      trailing:const Icon(Icons.calendar_month),
-      onTap:()async{
-        final d=await showDatePicker(context:context,initialDate:sprout??DateTime.now(),firstDate:DateTime(2015),lastDate:DateTime.now());
-        if(d!=null)setState(()=>sprout=d);
-      }),
-  ]);
-  Widget dropdown(String label,String value,Map<String,String> values,ValueChanged<String> change)=>
-    DropdownButtonFormField<String>(value:value,isExpanded:true,decoration:InputDecoration(labelText:label),
-      items:[for(final e in values.entries)DropdownMenuItem(value:e.key,child:Text(e.value,overflow:TextOverflow.ellipsis))],
-      onChanged:(v){if(v!=null)setState(()=>change(v));});
-  Widget environmentPage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Tipo y ambiente',style:TextStyle(fontWeight:FontWeight.bold,fontSize:19)),
-    dropdown('FloraciÃ³n',flowering,{'unknown':'Por determinar','auto':'Autofloreciente','photo':'FotoperiÃ³dica'},(v)=>flowering=v),
-    dropdown('Tipo de semilla',seed,{'unknown':'Por determinar','feminized':'Feminizada','regular':'Regular'},(v)=>seed=v),
-    dropdown('DuraciÃ³n estimada',duration,{'auto':'SegÃºn la genÃ©tica','3':'3 meses','5':'5 meses','9':'9 meses'},(v)=>duration=v),
-    const SizedBox(height:12),
-    SegmentedButton<String>(segments:const [ButtonSegment(value:'indoor',label:Text('Interior')),
-      ButtonSegment(value:'outdoor',label:Text('Exterior'))],selected:{environment},
-      onSelectionChanged:(s)=>setState(()=>environment=s.first)),
-    const SizedBox(height:12),
-    if(environment=='indoor')...[
-      dropdown('Tipo de foco',lamp,lampTypes,(v)=>lamp=v),
-      DropdownButtonFormField<int>(value:power,decoration:const InputDecoration(labelText:'Potencia'),
-        items:[for(final w in wattages)DropdownMenuItem(value:w,child:Text('$w W'))],
-        onChanged:(v){if(v!=null)setState(()=>power=v);}),
-      DropdownButtonFormField<int>(value:lightHours,decoration:const InputDecoration(labelText:'Horas de luz al dÃ­a'),
-        items:[for(final h in [12,14,16,18,20,22,24])DropdownMenuItem(value:h,child:Text('$h h luz / '+(24-h).toString()+' h oscuridad'))],
-        onChanged:(v){if(v!=null)setState(()=>lightHours=v);}),
-    ]else
-      DropdownButtonFormField<int>(value:sunHours,decoration:const InputDecoration(labelText:'Horas aproximadas de sol directo'),
-        items:[for(var h=0;h<=14;h++)DropdownMenuItem(value:h,child:Text('$h horas por dÃ­a'))],
-        onChanged:(v){if(v!=null)setState(()=>sunHours=v);}),
-  ]);
+OO˜\ŞOY˜[ÙJNßCBˆCBˆİš[™ÏÈY[]Q\œ›ÜŠ
+^ÃBˆYŠ˜[YK^š[J
+Kš\Ñ[\J\™]\›ˆ	Ò[™Ü™\ğèH[›ÛXœ™HHH[K‰ÎÃBˆYŠ˜[šË^š[J
+Kš\Ñ[\J\™]\›ˆ	Ñ[YğëHÈ\ØÜšX°ëH[˜[˜ÛÈHÙ[Z[\Ë‰ÎÃBˆYŠ˜\šY]K^š[J
+Kš\Ñ[\J\™]\›ˆ	Ñ[YğëHÈ\ØÜšX°ëHHÙ[°ê]XØHÈ˜\šYYY‰ÎÃBˆYŠÜ›İ]O[[
+\™]\›ˆ	Ñ˜[HÙ[XØÚ[Û˜\ˆH™XÚHHœ›İH
+ØğèH[Ø[[™\š[ÊK‰ÎÃBˆ™]\›ˆ[ÃBˆCBˆ›ÚY™^
 
-  /// Copia Ãºnicamente los productos y su etapa; nunca copia dosis ni eventos reales.
-  /// La selecciÃ³n continÃºa siendo editable antes de crear la nueva planta.
-  Future<void> copyFertilizers() async {
-    if(busy)return;
-    final ws=ref.read(currentWorkspaceProvider).valueOrNull;
-    if(ws==null || !canEdit(ws)){tell('No tenÃ©s permiso para copiar configuraciones.');return;}
-    try {
-      final sources=List<Json>.from(await db.from('plants')
-        .select('id,name').eq('workspace_id',ws['id'])
-        .isFilter('deleted_at',null).order('created_at',ascending:false).limit(100));
-      if(!mounted)return;
-      if(sources.isEmpty){tell('TodavÃ­a no hay plantas desde las que copiar.');return;}
-      final selected=await showDialog<Json>(
-        context:context,
-        builder:(ctx)=>SimpleDialog(
-          title:const Text('Copiar fertilizantes de otra planta'),
-          children:[
-            for(final p in sources)
-              SimpleDialogOption(
-                onPressed:()=>Navigator.of(ctx).pop(p),
-                child:Text(p['name'] as String? ?? 'Planta'),
-              ),
-          ],
-        ),
-      );
-      if(selected==null || !mounted)return;
-      final rows=List<Json>.from(await db.from('plant_fertilizer_choices')
-        .select('catalog_id,brand,product_name,stage')
-        .eq('plant_id',selected['id']));
-      if(!mounted)return;
-      if(rows.isEmpty){tell('Esa planta no tiene fertilizantes configurados.');return;}
-      if(choices.isNotEmpty){
-        final replace=await showDialog<bool>(
-          context:context,
-          builder:(ctx)=>AlertDialog(
-            title:const Text('Â¿Reemplazar la selecciÃ³n actual?'),
-            content:const Text('Se copiarÃ¡n los productos y etapas de la otra planta. PodrÃ¡s modificar la selecciÃ³n antes de crearla.'),
-            actions:[
-              TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),
-              FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Reemplazar')),
-            ],
-          ),
-        );
-        if(replace!=true || !mounted)return;
-      }
-      final nextChoices=<String>{};
-      final nextProducts=<Product>[];
-      final nextBrands=<String>{};
-      for(final r in rows){
-        final stage=r['stage'] as String?;
-        final brand=r['brand'] as String?;
-        final productName=r['product_name'] as String?;
-        if(stage==null || !stages.containsKey(stage) ||
-          brand==null || brand.isEmpty || productName==null || productName.isEmpty)continue;
-        nextProducts.add(Product(brand,productName,[stage],r['catalog_id'] as String?));
-        nextBrands.add(brand);
-        nextChoices.add('$stage|$brand|$productName');
-      }
-      if(nextChoices.isEmpty){tell('No hay productos compatibles para copiar.');return;}
-      setState((){
-        copiedProducts..clear()..addAll(nextProducts);
-        choices..clear()..addAll(nextChoices);
-        chosenBrands..clear()..addAll(nextBrands);
-        mode='mixed';
-        copiedFrom=selected['name'] as String?;
-      });
-      tell('ConfiguraciÃ³n copiada. RevisÃ¡ los productos antes de crear la planta.');
-    }catch(e){tell('No se pudo copiar la configuraciÃ³n: '+friendlyError(e));}
-  }
+^ÃBˆ›Øİ\ÓX[˜YÙ\‹š[œİ[˜ÙKœš[X\Q›Øİ\ÏË[™›Øİ\Ê
+NÃBˆYŠİ\OL
+^ÃBˆš[˜[\œ›ÜZY[]Q\œ›ÜŠ
+NÃBˆÙ]İ]J
 
-  Widget fertilizerPage(){
-    final current=stages.keys.elementAt(phase);
-    final filter=productFilter.text.toLowerCase();
-    final available=products.where((p)=>chosenBrands.contains(p.brand)&&p.phases.contains(current)&&p.name.toLowerCase().contains(filter)).toList();
-    final allBrands={...brands,...products.map((p)=>p.brand)};
-    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      const Text('ElegÃ­ tus fertilizantes',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
-      const SizedBox(height:8),
-      OutlinedButton.icon(onPressed:busy?null:copyFertilizers,
-        icon:const Icon(Icons.content_copy),label:const Text('Copiar de otra planta')),
-      if(copiedFrom!=null)Padding(padding:const EdgeInsets.only(bottom:8),
-        child:Text('ConfiguraciÃ³n de $copiedFrom. PodÃ©s agregar o quitar productos.',style:const TextStyle(fontSize:12))),
-      dropdown('Modalidad',mode,{'mixed':'Productos de distintas marcas','same':'Productos de una marca','later':'Configurar mÃ¡s adelante'},(v){mode=v;if(v=='same'&&chosenBrands.length>1){final first=chosenBrands.first;chosenBrands..clear()..add(first);}}),
-      if(mode!='later')...[
-        TextField(controller:brandFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Buscar marca',prefixIcon:Icon(Icons.search))),
-        SizedBox(height:120,child:ListView(children:[
-          for(final b in allBrands.where((v)=>v.toLowerCase().contains(brandFilter.text.toLowerCase())))
-            CheckboxListTile(dense:true,title:Text(b),value:chosenBrands.contains(b),
-              onChanged:(v)=>setState((){
-                if(v==true){if(mode=='same')chosenBrands.clear();chosenBrands.add(b);}
-                else{chosenBrands.remove(b);}
-              })),
-        ])),
-        const SizedBox(height:10),
-        Wrap(spacing:5,children:[
-          for(var i=0;i<3;i++)ChoiceChip(label:Text(stages.values.elementAt(i)),
-            selected:phase==i,onSelected:(_)=>setState((){phase=i;productFilter.clear();})),
-        ]),
-        TextField(controller:productFilter,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Filtrar productos en esta etapa')),
-        if(chosenBrands.isEmpty)const Text('SeleccionÃ¡ una o varias marcas.')
-        else if(available.isEmpty)const Text('No hay productos registrados para esta etapa.')
-        else for(final b in chosenBrands)...[
-          if(available.any((p)=>p.brand==b))Padding(padding:const EdgeInsets.only(top:12),
-            child:Text(b,style:const TextStyle(fontWeight:FontWeight.bold))),
-          for(final p in available.where((p)=>p.brand==b))
-            CheckboxListTile(dense:true,title:Text(p.name),
-              subtitle:Text(p.catalogId==null?'ClasificaciÃ³n inicial por revisar':'Ficha global aprobada'),
-              value:choices.contains(current+'|'+p.key),
-              onChanged:(v)=>setState((){
-                final key=current+'|'+p.key;
-                if(v==true){choices.add(key);}else{choices.remove(key);}
-              })),
-        ],
-        Row(children:[
-          if(phase>0)TextButton(onPressed:()=>setState(()=>phase--),child:const Text('Anterior etapa')),
-          const Spacer(),
-          if(phase<2)TextButton(onPressed:()=>setState(()=>phase++),child:const Text('Siguiente etapa')),
-        ]),
-        const Text('Las etapas iniciales son orientativas; las fichas globales requieren aprobaciÃ³n. No se asignan dosis.',style:TextStyle(fontSize:12)),
-      ],
-    ]);
-  }
-  Future<void> captureFirstPhoto()async {
-    final imperial=ref.read(imperialUnitsProvider);
-    try{
-      final picked=await Navigator.push<XFile>(context,
-        MaterialPageRoute(builder:(_)=>const GuidedCameraPage()));
-      if(picked==null)return;
-      final bytes=await FlutterImageCompress.compressWithFile(
-        picked.path,minWidth:2560,minHeight:2560,quality:92,
-        format:CompressFormat.jpeg);
-      if(bytes==null){tell('No se pudo procesar la imagen. ReintentÃ¡.');return;}
-      final issue=photoQualityIssue(bytes);
-      if(issue!=null){tell(issue);return;}
-      if(!mounted)return;
-      final ctl=TextEditingController();
-      final height=await showDialog<double>(context:context,builder:(ctx)=>AlertDialog(
-        title:const Text('Altura inicial de la planta'),
-        content:Column(mainAxisSize:MainAxisSize.min,children:[
-          const Text('MedÃ­ desde la superficie del sustrato hasta la punta mÃ¡s alta.'),
-          const SizedBox(height:12),
-          TextField(controller:ctl,keyboardType:const TextInputType.numberWithOptions(decimal:true),
-            decoration:InputDecoration(labelText:'Altura en ${imperial?'in':'cm'} *',border:const OutlineInputBorder())),
-        ]),
-        actions:[
-          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
-          FilledButton(onPressed:(){
-            final n=double.tryParse(ctl.text.trim().replaceAll(',','.'));
-            if(n==null||n<=0||storedCentimeters(n,imperial:imperial)>2000){ScaffoldMessenger.of(ctx).showSnackBar(
-              SnackBar(content:Text('IngresÃ¡ una altura vÃ¡lida en ${imperial?'pulgadas':'centÃ­metros'}.')));return;}
-            Navigator.pop(ctx,storedCentimeters(n,imperial:imperial));
-          },child:const Text('Confirmar')),
-        ]));
-      if(height==null||!mounted)return;
-      setState((){firstPhotoBytes=bytes;firstHeight=height;});
-    }catch(e){tell('No se pudo capturar la foto: ${friendlyError(e)}');}
-  }
-  Widget summary()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Revisar y crear',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
-    Text('Planta: '+name.text.trim()),Text('GenÃ©tica: '+variety.text.trim()),Text('Banco: '+bank.text.trim()),
-    Text('Brote: '+(sprout==null?'â€”':DateFormat('dd/MM/yyyy').format(sprout!))),
-    Text(environment=='indoor'?'Interior Â· '+(lampTypes[lamp]??'')+' Â· $power W Â· $lightHours h':'Exterior Â· $sunHours h de sol directo'),
-    const Divider(height:18),
-    const Text('Primera fotografÃ­a obligatoria',style:TextStyle(fontWeight:FontWeight.bold)),
-    const SizedBox(height:8),
-    const Text('SacÃ¡ la foto desde arriba hacia abajo, con la planta completa, centrada y bien enfocada.'),
-    const SizedBox(height:8),
-    if(firstPhotoBytes!=null)...[
-      Image.memory(firstPhotoBytes!,height:180,fit:BoxFit.contain),
-      Text('Altura registrada: ${formatHeight(firstHeight,imperial:ref.watch(imperialUnitsProvider))}'),
-    ],
-    OutlinedButton.icon(onPressed:busy?null:captureFirstPhoto,
-      icon:const Icon(Icons.camera_alt),
-      label:Text(firstPhotoBytes==null?'Tomar primera fotografÃ­a':'Repetir fotografÃ­a')),
-    const Divider(height:18),
-    const Text('Fertilizantes',style:TextStyle(fontWeight:FontWeight.bold)),
-    if(mode=='later')const Text('Configurar mÃ¡s adelante'),
-    if(mode!='later')for(final e in stages.entries)...[
-      Text(e.value,style:const TextStyle(fontWeight:FontWeight.w600)),
-      Text(choices.where((v)=>v.startsWith(e.key+'|')).map((v)=>v.substring(e.key.length+1).replaceAll('|',' â€” ')).join(', ')),
-      const SizedBox(height:8),
-    ],
-  ]);
-  Future<void> save()async{
-    if(busy)return;
-    if(firstPhotoBytes==null || firstHeight==null){tell('La primera fotografÃ­a y altura son obligatorias.');return;}
-    setState(()=>busy=true);
-    try{
-      final ws=ref.read(currentWorkspaceProvider).valueOrNull;
-      if(ws==null||!canEdit(ws))throw StateError('Permisos insuficientes.');
-      final loc=ref.read(defaultLocationProvider).valueOrNull;
-      final row=await db.from('plants').insert({
-        'workspace_id':ws['id'],'name':name.text.trim(),'variety':variety.text.trim(),
-        'seed_bank':bank.text.trim(),'sprout_date':isoDay(sprout!),
-        'environment':environment,'weather_location_id':loc?['id'],
-        'created_by':db.auth.currentUser!.id,'flowering_type':flowering,
-        'seed_category':seed,'cycle_months':int.tryParse(duration),
-        'lighting_config':environment=='indoor'
-          ?{'kind':lamp,'watts':power,'light_hours':lightHours}
-          :{'direct_sun_hours':sunHours},
-        'variety_info':null,
-      }).select('id').single();
-      // El registro local es la primera garantÃ­a de persistencia de la foto.
-      // No dejamos una planta activa sin su primera imagen en la cola segura.
-      try{
-        await OfflinePhotoQueue.enqueue(plant:{...row,'workspace_id':ws['id']},
-          bytes:firstPhotoBytes!,heightCm:firstHeight!);
-        await OfflinePhotoQueue.syncPending();
-      }catch(e){
-        await db.from('plants').update({'deleted_at':DateTime.now().toUtc().toIso8601String()})
-          .eq('id',row['id']);
-        rethrow;
-      }
-      if(mode!='later'&&choices.isNotEmpty){
-        final items=<Map<String,dynamic>>[];
-        for(final choice in choices){
-          final i=choice.indexOf('|');
-          final stage=choice.substring(0,i);
-          final key=choice.substring(i+1);
-          final matches=products.where((p)=>p.key==key);
-          if(matches.isEmpty)continue;
-          final p=matches.first;
-          items.add({'plant_id':row['id'],'catalog_id':p.catalogId,
-            'brand':p.brand,'product_name':p.name,'stage':stage});
-        }
-        if(items.isNotEmpty)await db.from('plant_fertilizer_choices').insert(items);
-      }
-      // Las propuestas son globales, pero nunca se publican sin moderaciÃ³n.
-      final bankName=bank.text.trim(), varietyName=variety.text.trim();
-      final approvedBank=savedBanks.any((b)=>b.toLowerCase()==bankName.toLowerCase());
-      if(!approvedBank){
-        try{
-          await db.from('seed_bank_catalog').insert({
-            'name':bankName,'status':'pending','submitted_by':db.auth.currentUser!.id,
-          });
-        }catch(_){ /* Una propuesta de este banco puede existir ya. */ }
-      }
-      final approvedVariety=varietiesByBank.entries.any((e)=>
-        e.key.toLowerCase()==bankName.toLowerCase() &&
-        e.value.any((v)=>v.toLowerCase()==varietyName.toLowerCase()));
-      if(!approvedVariety){
-        try{
-          await db.from('genetics_catalog').insert({
-            'bank':bankName,'variety':varietyName,'status':'pending',
-            'submitted_by':db.auth.currentUser!.id,
-          });
-        }catch(_){ /* Puede existir una propuesta pendiente del mismo banco/variedad. */ }
-      }
-      if(mounted)context.go('/plants');
-    }catch(e){tell('No se pudo guardar: '+friendlyError(e));}
-    finally{if(mounted)setState(()=>busy=false);}
-  }
-  String? identityError(){
-    if(name.text.trim().isEmpty)return 'IngresÃ¡ el nombre de la planta.';
-    if(bank.text.trim().isEmpty)return 'ElegÃ­ o escribÃ­ el banco de semillas.';
-    if(variety.text.trim().isEmpty)return 'ElegÃ­ o escribÃ­ la genÃ©tica / variedad.';
-    if(sprout==null)return 'Falta seleccionar la fecha de brote (tocÃ¡ el calendario).';
-    return null;
-  }
-  void next(){
-    FocusManager.instance.primaryFocus?.unfocus();
-    if(step==0){
-      final error=identityError();
-      setState(()=>showIdentityErrors=error!=null);
-      if(error!=null){tell(error);return;}
-    }
-    if(step<3)setState(()=>step++);
-  }
-  @override
-  void dispose(){
-    for(final c in [name,variety,bank,brandFilter,productFilter]){c.dispose();}
-    super.dispose();
-  }
-  @override
-  Widget build(BuildContext context){
-    final pages=[identity(),environmentPage(),fertilizerPage(),summary()];
-      return Scaffold(resizeToAvoidBottomInset:true,appBar:AppBar(title:const Text('Nueva planta')),
-      body:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,32),children:[
-        Text('Paso '+(step+1).toString()+' de 4',style:const TextStyle(fontWeight:FontWeight.bold)),
-        const SizedBox(height:8),
-        LinearProgressIndicator(value:(step+1)/4),
-        const SizedBox(height:18),
-        pages[step],
-      ]),
-      // Los botones siempre deben permanecer visibles, incluso si el
-      // teclado o las sugerencias de banco ocupan la altura de la pantalla.
-      bottomNavigationBar:SafeArea(
-        minimum:const EdgeInsets.fromLTRB(18,10,18,14),
-        child:Row(children:[
-          if(step>0)OutlinedButton(onPressed:busy?null:()=>setState(()=>step--),child:const Text('AtrÃ¡s')),
-          const Spacer(),
-          if(step<3)SizedBox(
-            height:52,
-            child:FilledButton.icon(
-              onPressed:busy?null:next,
-              icon:const Icon(Icons.arrow_forward),
-              label:const Text('Siguiente'),
-              style:FilledButton.styleFrom(minimumSize:const Size(140,52)),
-            ),
-          )
-          else FilledButton(onPressed:busy?null:save,child:Text(busy?'Guardando...':'Crear planta')),
-        ]),
-      ));
-  }
-}
+OOœÚİÒY[]Q\œ›ÜœÏY\œ›ÜˆO[[
+NÃBˆYŠ\œ›ÜˆO[[
+^İ[
+\œ›ÜŠNÜ™]\›ßCBˆCBˆYŠİ\Ê\Ù]İ]J
+
+OOœİ\
+ÊÊNÃBˆCBˆİ™\œšYCBˆ›ÚY\ÜÜÙJ
+^ÃBˆ›ÜŠš[˜[È[ˆÛ˜[YK˜\šY]K˜[šËœ˜[™š[\‹›ÙXİš[\—J^ØË™\ÜÜÙJ
+NßCBˆİ\\‹™\ÜÜÙJ
+NÃBˆCBˆİ™\œšYCBˆÚYÙ]Z[
+Z[ÛÛ^ÛÛ^
+^ÃBˆš[˜[YÙ\ÏVÚY[]J
+K[š\›Û›Y[YÙJ
+K™\[^™\”YÙJ
+Kİ[[X\J
+WNÃBˆ™]\›ˆØØY™›Û
+™\Ú^™UĞ]›ÚY›İÛR[œÙ]YK\˜\\˜\Š]N˜ÛÛœİ^
+	ÓY]˜H[IÊJKBˆ›ÙN“\İšY]ÊY[™Î˜ÛÛœİYÙR[œÙ]Ë™œ›ÛSŠNNNÌŠKÚ[™[–ÃBˆ^
+	Ô\ÛÈ	ÊÊİ\
+ÌJKÔİš[™Ê
+JÉÈH	Ëİ[N˜ÛÛœİ^İ[J›ÛÙZYÚ‘›ÛÙZYÚ˜›Û
+JKBˆÛÛœİÚ^™Y›Ş
+ZYÚ
+KBˆ[™X\”›ÙÜ™\ÜÒ[™XØ]ÜŠ˜[YNŠİ\
+ÌJKÍ
+KBˆÛÛœİÚ^™Y›Ş
+ZYÚŒN
+KBˆYÙ\ÖÜİ\KBˆJKBˆËÈÜÈ›İÛ™\ÈÚY[\™HX™[ˆ\›X[™XÙ\ˆš\ÚX›\Ë[˜Û\ÛÈÚH[BˆËÈXÛYÈÈ\ÈİYÙ\™[˜ÚX\ÈH˜[˜ÛÈØİ\[ˆH[\˜HHH[[KƒBˆ›İÛS˜]šYØ][Û˜\”ØY™P\™XJBˆZ[š[][N˜ÛÛœİYÙR[œÙ]Ë™œ›ÛSŠNLNM
+KBˆÚ[”›İÊÚ[™[–ÃBˆYŠİ\Œ
+Sİ][™Y]ÛŠÛ”™\ÜÙY˜\ŞOÛ[Š
+OOœÙ]İ]J
+
+OOœİ\KJKÚ[˜ÛÛœİ^
+	Ğ]°è\ÉÊJKBˆÛÛœİÜXÙ\Š
+KBˆYŠİ\ÊTÚ^™Y›Ş
+BˆZYÚL‹BˆÚ[‘š[Y]Û‹šXÛÛŠBˆÛ”™\ÜÙY˜\ŞOÛ[›™^BˆXÛÛ˜ÛÛœİXÛÛŠXÛÛœË˜\œ›İ×Ù›ÜØ\™
+KBˆX™[˜ÛÛœİ^
+	ÔÚYİZY[IÊKBˆİ[N‘š[Y]Û‹œİ[Qœ›ÛJZ[š[][TÚ^™N˜ÛÛœİÚ^™JMLŠJKBˆ
+KBˆ
+CBˆ[ÙH^[™Y
+Ú[”Ú^™Y›Ş
+BˆZYÚM‹ÚY™İX›Kš[™š[š]KBˆÚ[‘š[Y]Û‹šXÛÛŠBˆÛ”™\ÜÙY˜\ŞOÛ[œØ]™KBˆXÛÛ’XÛÛŠ\ŞOÒXÛÛœËšİ\™Û\Ü×İÜÜ›İ[™Y’XÛÛœË˜ÚXÚ×ØÚ\˜ÛWÛİ][™WÜ›İ[™Y
+KBˆX™[•^
+\ŞOÉĞÜ™X[™È[K‹‹‰Î‰ĞÜ™X\ˆ[IÊKBˆ
+KBˆ
+JKBˆJKBˆ
+JNÃBˆCBŸCB
