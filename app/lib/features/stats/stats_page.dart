@@ -1,6 +1,9 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../../core/data.dart';
 import '../../core/theme.dart';
@@ -20,11 +23,80 @@ final _statsProvider = FutureProvider<Json?>((ref) async {
 
 class StatsPage extends ConsumerWidget {
   const StatsPage({super.key});
+
+  Future<void> _export(BuildContext context, Json data, String workspaceName) async {
+    final pdf = pw.Document();
+    final activities = List<Json>.from(data['activity']);
+    final byKind = <String, int>{};
+    for (final activity in activities) {
+      final kind = activity['kind'] as String? ?? 'custom';
+      byKind[kind] = (byKind[kind] ?? 0) + 1;
+    }
+    final now = DateTime.now();
+    String pct(int count, int total) => total == 0 ? 'Sin datos' : '${(count * 100 / total).toStringAsFixed(0)}%';
+    final done = data['done'] as int;
+    final overdue = data['overdue'] as int;
+    final closed = done + overdue;
+    pdf.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      build: (pdfContext) => [
+        pw.Header(level: 0, child: pw.Text('Cultivo Control · Informe de actividad')),
+        pw.Text('Espacio: $workspaceName'),
+        pw.Text('Generado: ${now.day}/${now.month}/${now.year}'),
+        pw.SizedBox(height: 16),
+        pw.Text('Resumen de los últimos 30 días', style: pw.Theme.of(pdfContext).header2),
+        pw.TableHelper.fromTextArray(
+          headers: const ['Indicador', 'Resultado'],
+          data: [
+            ['Cumplimiento de tareas cerradas', pct(done, closed)],
+            ['Actividades realizadas', '$done'],
+            ['Actividades vencidas', '$overdue'],
+            ['Actividades pendientes', '${data['pending']}'],
+            ['Plantas activas', '${data['active']}'],
+            ['Plantas archivadas', '${data['archived']}'],
+          ],
+        ),
+        pw.SizedBox(height: 18),
+        pw.Text('Actividades registradas en los últimos 14 días', style: pw.Theme.of(pdfContext).header2),
+        if (byKind.isEmpty)
+          pw.Paragraph(text: 'No hay actividades registradas en este período.')
+        else
+          pw.TableHelper.fromTextArray(
+            headers: const ['Tipo', 'Cantidad'],
+            data: byKind.entries.map((entry) => [entry.key, '${entry.value}']).toList(),
+          ),
+        pw.SizedBox(height: 16),
+        pw.Paragraph(
+          text: 'Este informe resume registros de la aplicación. No es una recomendación ni una evaluación profesional de las plantas.',
+        ),
+      ],
+    ));
+    try {
+      await Printing.layoutPdf(
+        name: 'cultivo-control-estadisticas-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.pdf',
+        onLayout: (_) => pdf.save(),
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyError(error))),
+        );
+      }
+    }
+  }
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(_statsProvider);
+    final workspace = ref.watch(currentWorkspaceProvider).valueOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('Estadísticas')),
+      appBar: AppBar(title: const Text('Estadísticas'), actions: [
+        if (s.valueOrNull != null)
+          IconButton(
+            tooltip: 'Exportar informe PDF',
+            onPressed: workspace == null ? null : () => _export(context, s.valueOrNull!, workspace['name'] as String),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
+      ]),
       body: s.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
@@ -67,3 +139,4 @@ class StatsPage extends ConsumerWidget {
   Widget _kpi(String l, String v, Color c) => Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(v, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c)), const SizedBox(height: 2), Text(l, style: const TextStyle(fontSize: 12, color: CC.gray))])));
 }
+
