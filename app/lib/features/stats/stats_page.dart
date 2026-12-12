@@ -1,9 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/data.dart';
 import '../../core/theme.dart';
@@ -23,6 +27,47 @@ final _statsProvider = FutureProvider<Json?>((ref) async {
 
 class StatsPage extends ConsumerWidget {
   const StatsPage({super.key});
+
+  Future<void> _exportCsv(BuildContext context, Json data, String workspaceName) async {
+    final now = DateTime.now();
+    final activities = List<Json>.from(data['activity']);
+    String cell(Object? value) => '"${(value?.toString() ?? '').replaceAll('"', '""')}"';
+    final rows = <List<Object?>>[
+      ['Cultivo Control · Estadísticas'],
+      ['Espacio', workspaceName],
+      ['Generado', isoDay(now)],
+      ['Indicador', 'Cantidad'],
+      ['Plantas activas', data['active']],
+      ['Plantas archivadas', data['archived']],
+      ['Actividades realizadas (30 días)', data['done']],
+      ['Actividades vencidas (30 días)', data['overdue']],
+      ['Actividades pendientes (30 días)', data['pending']],
+      [],
+      ['Actividades registradas (últimos 14 días)'],
+      ['Fecha', 'Tipo'],
+      ...activities.map((activity) => [
+        activity['effective_date'],
+        activity['kind'],
+      ]),
+    ];
+    final csv = '\uFEFF${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n';
+    try {
+      await Share.shareXFiles(
+        [XFile.fromData(
+          Uint8List.fromList(utf8.encode(csv)),
+          mimeType: 'text/csv',
+          name: 'cultivo-control-estadisticas-${isoDay(now)}.csv',
+        )],
+        subject: 'Estadísticas de Cultivo Control',
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyError(error))),
+        );
+      }
+    }
+  }
 
   Future<void> _export(BuildContext context, Json data, String workspaceName) async {
     final pdf = pw.Document();
@@ -92,6 +137,12 @@ class StatsPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('Estadísticas'), actions: [
         if (s.valueOrNull != null)
           IconButton(
+            tooltip: 'Exportar datos CSV',
+            onPressed: workspace == null ? null : () => _exportCsv(context, s.valueOrNull!, workspace['name'] as String),
+            icon: const Icon(Icons.table_view_outlined),
+          ),
+        if (s.valueOrNull != null)
+          IconButton(
             tooltip: 'Exportar informe PDF',
             onPressed: workspace == null ? null : () => _export(context, s.valueOrNull!, workspace['name'] as String),
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -139,4 +190,5 @@ class StatsPage extends ConsumerWidget {
   Widget _kpi(String l, String v, Color c) => Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(v, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c)), const SizedBox(height: 2), Text(l, style: const TextStyle(fontSize: 12, color: CC.gray))])));
 }
+
 
