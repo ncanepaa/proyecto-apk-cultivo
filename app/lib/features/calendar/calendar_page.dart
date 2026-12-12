@@ -35,9 +35,25 @@ class _S extends ConsumerState<CalendarPage> {
     final plants=ref.watch(plantsProvider).valueOrNull ?? <Json>[];
     return Scaffold(
       appBar: AppBar(title: const Text('Calendario'), actions: [
-        SegmentedButton<bool>(showSelectedIcon: false, segments: const [ButtonSegment(value: false, label: Text('Mes')), ButtonSegment(value: true, label: Text('Agenda'))], selected: {_agenda}, onSelectionChanged: (s) => setState(() => _agenda = s.first)),
-        const SizedBox(width: 12),
+        PopupMenuButton<String>(
+          tooltip: 'Cambiar vista',
+          initialValue: _agenda ? 'agenda' : 'month',
+          onSelected: (value) => setState(() => _agenda = value == 'agenda'),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'month', child: Text('Vista mensual')),
+            PopupMenuItem(value: 'agenda', child: Text('Agenda del período')),
+          ],
+          icon: const Icon(Icons.view_agenda_outlined),
+        ),
+        const SizedBox(width: 8),
       ]),
+      floatingActionButton: canEdit(ws)
+          ? FloatingActionButton.extended(
+              onPressed: () => _createActivity(ws!, plants),
+              icon: const Icon(Icons.add),
+              label: const Text('Agregar actividad'),
+            )
+          : null,
       body: Column(children:[
         Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
           child:DropdownButtonFormField<String>(
@@ -121,6 +137,214 @@ class _S extends ConsumerState<CalendarPage> {
     ));
   }
 
+  Future<void> _createActivity(Json workspace, List<Json> allPlants) async {
+    final availablePlants = allPlants.where((p) => p['archived_at'] == null).toList();
+    if (availablePlants.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Primero agregá una planta activa.')),
+      );
+      return;
+    }
+    List<Json> products = [];
+    try {
+      products = List<Json>.from(await db.from('fertilizer_products')
+          .select('id,name,brand,unit')
+          .eq('workspace_id', workspace['id'])
+          .isFilter('deleted_at', null)
+          .order('name'));
+    } catch (_) {
+      // El resto de las actividades puede crearse aunque no haya productos disponibles.
+    }
+    if (!mounted) return;
+
+    final title = TextEditingController();
+    final quantity = TextEditingController();
+    final notes = TextEditingController();
+    var kind = 'water';
+    var plantId = availablePlants.first['id'] as String;
+    String? productId;
+    var unit = 'L';
+    final today = DateTime.now();
+    var day = _selected.isBefore(DateTime(today.year, today.month, today.day))
+        ? DateTime(today.year, today.month, today.day)
+        : _selected;
+    final formKey = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Nueva actividad'),
+          content: SizedBox(
+            width: 480,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: plantId,
+                      decoration: const InputDecoration(labelText: 'Planta'),
+                      items: [for (final p in availablePlants)
+                        DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))],
+                      onChanged: (v) { if (v != null) setDialogState(() => plantId = v); },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: kind,
+                      decoration: const InputDecoration(labelText: 'Tipo de actividad'),
+                      items: const [
+                        DropdownMenuItem(value: 'water', child: Text('Riego (agua sola)')),
+                        DropdownMenuItem(value: 'product', child: Text('Producto')),
+                        DropdownMenuItem(value: 'observation', child: Text('Observación')),
+                        DropdownMenuItem(value: 'photo', child: Text('Fotografía')),
+                        DropdownMenuItem(value: 'custom', child: Text('Otra actividad')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() {
+                          kind = v;
+                          if (kind == 'product' && products.isNotEmpty) {
+                            productId = products.first['id'] as String;
+                            unit = (products.first['unit'] as String?) ?? 'ml';
+                          }
+                        });
+                      },
+                    ),
+                    if (kind == 'product' && products.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: productId ?? products.first['id'] as String,
+                        decoration: const InputDecoration(labelText: 'Producto del espacio'),
+                        items: [for (final p in products)
+                          DropdownMenuItem(
+                            value: p['id'] as String,
+                            child: Text([p['brand'], p['name']].where((x) => x != null && '$x'.trim().isNotEmpty).join(' · ')),
+                          )],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          final p = products.firstWhere((item) => item['id'] == v);
+                          setDialogState(() { productId = v; unit = (p['unit'] as String?) ?? 'ml'; });
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: title,
+                      maxLength: 120,
+                      decoration: InputDecoration(
+                        labelText: kind == 'water' ? 'Descripción' : 'Actividad',
+                        hintText: kind == 'water' ? 'Ej.: riego habitual' : null,
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty ? 'Completá este campo.' : null,
+                    ),
+                    if (kind == 'product' || kind == 'water') ...[
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: quantity,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'Cantidad (opcional)'),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return null;
+                              final n = double.tryParse(v.trim().replaceAll(',', '.'));
+                              return n == null || n <= 0 ? 'Usá un número mayor que cero.' : null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 96,
+                          child: DropdownButtonFormField<String>(
+                            value: unit,
+                            decoration: const InputDecoration(labelText: 'Unidad'),
+                            items: (kind == 'water' ? const ['L', 'ml'] : <String>{unit, 'ml', 'L', 'g', 'kg'}.toList())
+                                .map((u) => DropdownMenuItem(value: u, child: Text(u))).toList(),
+                            onChanged: (v) { if (v != null) setDialogState(() => unit = v); },
+                          ),
+                        ),
+                      ]),
+                    ],
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_outlined),
+                      title: const Text('Fecha programada'),
+                      subtitle: Text(DateFormat('EEEE d/M/y', 'es').format(day)),
+                      onTap: () async {
+                        final chosen = await showDatePicker(
+                          context: dialogContext,
+                          initialDate: day,
+                          firstDate: DateTime(today.year, today.month, today.day),
+                          lastDate: DateTime.now().add(const Duration(days: 3650)),
+                        );
+                        if (chosen != null) setDialogState(() => day = chosen);
+                      },
+                    ),
+                    TextField(
+                      controller: notes,
+                      maxLength: 500,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'Nota (opcional)'),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'La app registra lo que ingresás. No calcula dosis ni crea recomendaciones de uso.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Guardar actividad'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      try {
+        final parsedQuantity = double.tryParse(quantity.text.trim().replaceAll(',', '.'));
+        await db.from('schedule_events').insert({
+          'workspace_id': workspace['id'],
+          'plant_id': plantId,
+          'kind': kind,
+          'title': title.text.trim(),
+          if (kind == 'product' && products.isNotEmpty && productId != null) 'product_id': productId,
+          if (parsedQuantity != null) 'quantity': parsedQuantity,
+          if (parsedQuantity != null) 'unit': unit,
+          'original_date': isoDay(day),
+          'scheduled_date': isoDay(day),
+          'status': 'pending',
+          if (notes.text.trim().isNotEmpty) 'notes': notes.text.trim(),
+          'created_by': db.auth.currentUser?.id,
+        });
+        ref.invalidate(todayEventsProvider);
+        ref.invalidate(_rangeProvider((
+          DateTime(_month.year, _month.month, 1).subtract(const Duration(days: 7)),
+          DateTime(_month.year, _month.month + 1, 0).add(const Duration(days: 7)),
+        )));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Actividad agregada al calendario.')),
+        );
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyError(error))),
+        );
+      }
+    }
+    title.dispose();
+    quantity.dispose();
+    notes.dispose();
+  }
+
   void _detail(Json e, bool editor) => showModalBottomSheet(context: context, showDragHandle: true, builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${e['plants']?['name'] ?? ''} · ${e['title']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         const SizedBox(height: 6),
@@ -152,3 +376,4 @@ class _S extends ConsumerState<CalendarPage> {
     } catch (err) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(err)))); }
   }
 }
+
