@@ -6,15 +6,17 @@ Fecha de actualización: 12 de diciembre de 2026.
 
 - Repositorio: https://github.com/ncanepaa/proyecto-apk-cultivo
 - Rama estable: `main`.
-- `main` incluye los PR #21, #22 y #23. El commit actual es `82c2e0ebebdf821c02e90b3f81718f0c6c77c3ad`.
-- El CI de ese commit pasó en base de datos, lógica, análisis Flutter, pruebas Flutter, preparación del NDK y compilación APK/AAB.
-- El artefacto Android de `main` está en https://github.com/ncanepaa/proyecto-apk-cultivo/actions/runs/49007113560. Su descarga vence el 12 de marzo de 2027.
+- `main` incluye los PR #21–#25. El commit actual es `95a0ae364754e553cac6635129549b2f95439555`.
+- La CI completa del PR #25 pasó: seguridad SQL/RLS, lógica, `flutter analyze`, pruebas Flutter y compilación APK/AAB. La CI del commit de merge en `main` seguía en curso al actualizar este handoff.
+- Ejecuciones: [CI del PR #25](https://github.com/ncanepaa/proyecto-apk-cultivo/actions/runs/49012632129) y [CI de main](https://github.com/ncanepaa/proyecto-apk-cultivo/actions/runs/49013459329).
 
 ## Cambios integrados
 
 - PR #21: catálogo offline de bancos/variedades y validación de identidad del primer paso.
 - PR #22: migración `0018_catalog_api_grants.sql`, prueba SQL de privilegios y ejecución en CI.
 - PR #23: widget test que mantiene el botón Continuar visible con teclado abierto y confirma que los campos faltantes muestran validación.
+- PR #24: handoff actualizado para Codex.
+- PR #25: rutas del asistente/estadísticas, administración de miembros e invitaciones, apariencia por cuenta, vistas y alta de actividades del calendario, biblioteca de productos y exportación PDF de estadísticas.
 - Supabase `uweqpbsqoqzoabmkxpsr`: migraciones 0006, 0007, 0008 y 0018 aplicadas. Comprobado que `authenticated` tiene permisos SQL de acuerdo con RLS y `anon` no tiene privilegios en las tablas del catálogo.
 
 ## Prueba manual en Android
@@ -28,7 +30,9 @@ Fecha de actualización: 12 de diciembre de 2026.
 
 ## Siguientes pasos
 
-1. Validar el flujo completo de alta en un emulador con el build de `main`, incluida la progresión al paso 2 y el guardado con datos de prueba.
+1. Validar el flujo de alta completo y las nuevas pantallas en un emulador con el APK de `main`, usando una cuenta y datos de prueba.
 2. Preparar una firma estable de release antes de distribuir futuras actualizaciones. No incluir claves privadas en Git ni en Flutter.
-3. Continuar cambios en ramas y PRs, con CI. Revisar las migraciones remotas antes de proponer otras.
-4. Mantener los datos de usuario, fotos y colas offline. Evitar reinstalar la instalación original hasta disponer de una actualización firmada con la misma clave o un respaldo verificado.
+3. Completar el modo sin conexión más allá de la cola de fotos; hoy la creación de plantas/actividades y las consultas requieren internet.
+4. Agregar los módulos pendientes que siguen en `docs/ESTADO.md` (por ejemplo, CSV, guía manual editable y configuración completa de unidades/idioma).
+5. Mantener los datos de usuario, fotos y colas offline. Evitar reinstalar la instalación original hasta disponer de una actualización firmada con la misma clave o un respaldo verificado.
+
