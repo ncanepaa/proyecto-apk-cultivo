@@ -15,6 +15,7 @@ import '../features/plants/plants_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/postharvest/postharvest_page.dart';
 import '../features/profile/profile_page.dart';
+import '../features/profile/products_page.dart';
 import '../features/profile/workspace_management_page.dart';
 import '../features/stats/stats_page.dart';
 import '../features/weather/location_page.dart';
@@ -58,6 +59,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/assistant', builder: (_, __) => const AssistantPage()),
       GoRoute(path: '/stats', builder: (_, __) => const StatsPage()),
       GoRoute(path: '/workspace', builder: (_, __) => const WorkspaceManagementPage()),
+      GoRoute(path: '/products', builder: (_, __) => const ProductsPage()),
     ],
   );
 });
